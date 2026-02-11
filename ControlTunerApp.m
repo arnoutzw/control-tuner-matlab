@@ -1539,18 +1539,24 @@ classdef ControlTunerApp < handle
                 % Top attachment point on disc (after rotation and translation)
                 vtop = R * [springPos(i,1); springPos(i,2); 0] + [0; 0; z];
 
-                % Spring parameters
-                nTurns = 8;
-                springLength = norm([vtop(1)-springPos(i,1); vtop(2)-springPos(i,2); vtop(3)-(-0.5)]);
-                % Adjust turns based on compression/extension (natural length ~0.5m)
-                actualTurns = nTurns * (springLength / 0.5);
-                nPoints = max(80, round(actualTurns * 20));
-                springRadius = 0.04;
-                wireRadius = 0.008;
-                nCircle = 12;
+                % Spring parameters - FIXED number of turns (realistic physics)
+                nTurns = 8;  % Constant number of coils
+                nPoints = nTurns * 20;  % 20 points per turn for smooth rendering
+                springRadius = 0.04;    % Radius of the helix
+                wireRadius = 0.008;     % Wire thickness
+                nCircle = 12;           % Points around wire cross-section
+
+                % Calculate actual spring length (vertical distance)
+                springLength = vtop(3) - (-0.5);  % From base (-0.5) to top attachment
+
+                % REALISTIC SPRING COMPRESSION/EXTENSION:
+                % - Fixed number of turns (nTurns = 8)
+                % - Pitch (distance per turn) = springLength / nTurns
+                % - When compressed (small springLength): tight coils, high turns/meter
+                % - When extended (large springLength): loose coils, low turns/meter
 
                 % Helical centerline from base to disc top attachment
-                theta = linspace(0, 2*pi*actualTurns, nPoints);
+                theta = linspace(0, 2*pi*nTurns, nPoints);  % Fixed number of turns!
                 xCenter = springPos(i,1) + (vtop(1)-springPos(i,1))*linspace(0,1,nPoints)' + ...
                           springRadius*cos(theta)';
                 yCenter = springPos(i,2) + (vtop(2)-springPos(i,2))*linspace(0,1,nPoints)' + ...
