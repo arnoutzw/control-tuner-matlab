@@ -1337,12 +1337,14 @@ classdef ControlTunerApp < handle
             app.MIMO_BaseObj = surf(ax, Xbase, Ybase, Zbase, ...
                 'FaceColor', [0.7 0.7 0.7], 'EdgeColor','none','FaceAlpha',0.3);
 
-            % Disc (cylinder)
+            % Disc (cylinder) - opaque with shiny top surface
             [X, Y, Z] = cylinder(0.5, 32);
             Z = Z * 0.1 - 0.05;  % Thickness 0.1m centered
             app.MIMO_DiscObj = surf(ax, X, Y, Z, ...
-                'FaceColor', app.CLR_Amber, 'EdgeColor', app.CLR_Amber, ...
-                'FaceAlpha', 0.8, 'LineWidth', 0.5);
+                'FaceColor', app.CLR_Amber, 'EdgeColor', 'none', ...
+                'FaceAlpha', 1.0, 'LineWidth', 0.5, ...
+                'SpecularStrength', 0.9, 'SpecularExponent', 25, ...
+                'AmbientStrength', 0.3, 'DiffuseStrength', 0.6);
 
             % 4 Springs at corners
             springPos = [0.35 0.35; -0.35 0.35; -0.35 -0.35; 0.35 -0.35];
@@ -1372,6 +1374,12 @@ classdef ControlTunerApp < handle
             ax.YColor = [0.4 0.4 0.42];
             ax.ZColor = [0.4 0.4 0.42];
             title(ax, '3-DoF Tiltable Platform', 'Color', app.CLR_Gray);
+
+            % Add lighting for shiny surface effect
+            light(ax, 'Position', [2 2 3], 'Style', 'local');
+            light(ax, 'Position', [-2 -2 3], 'Style', 'local', 'Color', [0.6 0.6 0.6]);
+            lighting(ax, 'gouraud');  % Smooth lighting
+            material(ax, 'shiny');
 
             hold(ax,'off');
         end
