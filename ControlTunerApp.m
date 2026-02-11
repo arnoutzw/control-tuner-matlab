@@ -53,7 +53,7 @@ classdef ControlTunerApp < handle
         % === MIMO UI ===
         MIMO_Tab; MIMO_SidebarTabs
         % Simulation
-        MIMO_Tend; MIMO_Fmin; MIMO_Fmax
+        MIMO_Tend; MIMO_Ts  % Sample time (s)
         % Signals (3 channels: cell arrays)
         MIMO_SigType; MIMO_SigAmp; MIMO_SigFreq; MIMO_SigDelay
         MIMO_SigDuty; MIMO_X0
@@ -518,26 +518,19 @@ classdef ControlTunerApp < handle
                 'ValueChangedFcn',@(~,~) app.updateMIMO());
             app.MIMO_Tend.Layout.Row=2; app.MIMO_Tend.Layout.Column=2;
 
-            % f_min
-            lbl = matlab.ui.control.Label('Parent', sg, 'Text', 'f_min (Hz)', ...
+            % Sample time (Ts)
+            lbl = matlab.ui.control.Label('Parent', sg, 'Text', 'Sample Time (s)', ...
                 'FontColor', app.CLR_Gray, 'FontSize', 11);
             lbl.Layout.Row=3; lbl.Layout.Column=1;
-            app.MIMO_Fmin = uieditfield(sg,'numeric','Value',0.001,'FontSize',11,...
-                'ValueChangedFcn',@(~,~) app.updateMIMO());
-            app.MIMO_Fmin.Layout.Row=3; app.MIMO_Fmin.Layout.Column=2;
-
-            % f_max
-            lbl = matlab.ui.control.Label('Parent', sg, 'Text', 'f_max (Hz)', ...
-                'FontColor', app.CLR_Gray, 'FontSize', 11);
-            lbl.Layout.Row=4; lbl.Layout.Column=1;
-            app.MIMO_Fmax = uieditfield(sg,'numeric','Value',200,'FontSize',11,...
-                'ValueChangedFcn',@(~,~) app.updateMIMO());
-            app.MIMO_Fmax.Layout.Row=4; app.MIMO_Fmax.Layout.Column=2;
+            app.MIMO_Ts = uieditfield(sg,'numeric','Value',0.01,'FontSize',11,...
+                'ValueChangedFcn',@(~,~) app.updateMIMO(),...
+                'Limits',[1e-6 1]);  % Reasonable limits: 1μs to 1s
+            app.MIMO_Ts.Layout.Row=3; app.MIMO_Ts.Layout.Column=2;
 
             % Signal generators for 3 channels
             channelNames = {'Z (vert)', 'Rx (tilt)', 'Ry (tilt)'};
             for ch = 1:3
-                rowBase = 5 + (ch-1)*6;
+                rowBase = 4 + (ch-1)*6;  % Adjusted since we removed one row
                 app.addSectionLabel(sg, rowBase, ['CHANNEL ' num2str(ch) ': ' channelNames{ch}]);
 
                 app.MIMO_SigType{ch} = app.addDropdownMIMO(sg, rowBase+1, 'Type', ...
@@ -1021,8 +1014,11 @@ classdef ControlTunerApp < handle
 
                 % Simulation params
                 tEnd = max(app.MIMO_Tend.Value, 0.1);
-                fMin = max(app.MIMO_Fmin.Value, 1e-6);
-                fMax = max(app.MIMO_Fmax.Value, fMin*10);
+                Ts = max(app.MIMO_Ts.Value, 1e-6);  % Sample time
+
+                % Calculate frequency limits
+                fMin = 0.01;  % Fixed at 0.01 Hz
+                fMax = 1 / (2 * Ts);  % Nyquist frequency
                 nPts = 2000; nFreq = 600;
 
                 % Frequency array (log-spaced)
@@ -1163,7 +1159,11 @@ classdef ControlTunerApp < handle
             % Plots 3 overlaid Bode plots with color coding
             ax1 = app.MIMO_BodeMagAx; ax2 = app.MIMO_BodePhaseAx;
             fHz = freqs / (2*pi);
-            fMin = app.MIMO_Fmin.Value; fMax = app.MIMO_Fmax.Value;
+
+            % Calculate frequency limits from sample time
+            Ts = max(app.MIMO_Ts.Value, 1e-6);
+            fMin = 0.01;  % Fixed at 0.01 Hz
+            fMax = 1 / (2 * Ts);  % Nyquist frequency
 
             refClr = app.CLR_Grid;
             channelNames = {'Z', 'Rx', 'Ry'};
