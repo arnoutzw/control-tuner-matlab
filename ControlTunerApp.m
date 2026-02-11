@@ -37,7 +37,7 @@ classdef ControlTunerApp < handle
         SISO_FiltL1;  SISO_FiltL2
         % Plot tabs & Axes
         SISO_PlotTabs
-        SISO_MagAx; SISO_PhaseAx
+        SISO_MagAx; SISO_PhaseAx; SISO_ZoomFitBtn
         SISO_MSD_Ax; SISO_TimePlotAx
         SISO_MetricsLabel
         % MSD graphics
@@ -63,7 +63,7 @@ classdef ControlTunerApp < handle
         % PID (3 channels: cell arrays)
         MIMO_PIDOn; MIMO_Kp; MIMO_fi; MIMO_fd; MIMO_Tf
         % Plot tabs & axes
-        MIMO_PlotTabs; MIMO_BodeMagAx; MIMO_BodePhaseAx
+        MIMO_PlotTabs; MIMO_BodeMagAx; MIMO_BodePhaseAx; MIMO_ZoomFitBtn
         MIMO_Disc3DAx; MIMO_TimeAx; MIMO_MetricsLabel
         % 3D graphics handles
         MIMO_DiscObj; MIMO_SpringObjs; MIMO_BaseObj
@@ -432,9 +432,20 @@ classdef ControlTunerApp < handle
 
             % Bode Tab
             bodeTab = uitab(app.SISO_PlotTabs,'Title','Bode Plot','BackgroundColor',app.CLR_BG0);
-            bg = uigridlayout(bodeTab,[2 1],'Padding',2,'RowSpacing',4);
+            bg = uigridlayout(bodeTab,[3 1],'Padding',2,'RowSpacing',2,'RowHeight',{28,'1x','1x'});
+
+            % Zoom fit button panel
+            btnPanel = uipanel(bg,'BackgroundColor',app.CLR_BG0,'BorderType','none');
+            btnPanel.Layout.Row = 1;
+            btnG = uigridlayout(btnPanel,[1 2],'ColumnWidth',{'1x',100},'Padding',[4 2 4 2]);
+            app.SISO_ZoomFitBtn = uibutton(btnG,'Text','Zoom to Fit','FontSize',10,...
+                'ButtonPushedFcn',@(~,~) app.zoomFitSISO());
+            app.SISO_ZoomFitBtn.Layout.Column = 2;
+
             app.SISO_MagAx = uiaxes(bg);
+            app.SISO_MagAx.Layout.Row = 2;
             app.SISO_PhaseAx = uiaxes(bg);
+            app.SISO_PhaseAx.Layout.Row = 3;
             app.styleAxes(app.SISO_MagAx, 'Frequency (Hz)', 'Magnitude (dB)');
             app.styleAxes(app.SISO_PhaseAx, 'Frequency (Hz)', 'Phase (deg)');
             % Link x-axes so zooming/panning one affects both
@@ -683,9 +694,20 @@ classdef ControlTunerApp < handle
 
             % Bode Tab
             bodeTab = uitab(app.MIMO_PlotTabs,'Title','Bode Plot','BackgroundColor',app.CLR_BG0);
-            bg = uigridlayout(bodeTab,[2 1],'Padding',2,'RowSpacing',4);
+            bg = uigridlayout(bodeTab,[3 1],'Padding',2,'RowSpacing',2,'RowHeight',{28,'1x','1x'});
+
+            % Zoom fit button panel
+            btnPanel = uipanel(bg,'BackgroundColor',app.CLR_BG0,'BorderType','none');
+            btnPanel.Layout.Row = 1;
+            btnG = uigridlayout(btnPanel,[1 2],'ColumnWidth',{'1x',100},'Padding',[4 2 4 2]);
+            app.MIMO_ZoomFitBtn = uibutton(btnG,'Text','Zoom to Fit','FontSize',10,...
+                'ButtonPushedFcn',@(~,~) app.zoomFitMIMO());
+            app.MIMO_ZoomFitBtn.Layout.Column = 2;
+
             app.MIMO_BodeMagAx = uiaxes(bg);
+            app.MIMO_BodeMagAx.Layout.Row = 2;
             app.MIMO_BodePhaseAx = uiaxes(bg);
+            app.MIMO_BodePhaseAx.Layout.Row = 3;
             app.styleAxes(app.MIMO_BodeMagAx, 'Frequency (Hz)', 'Magnitude (dB)');
             app.styleAxes(app.MIMO_BodePhaseAx, 'Frequency (Hz)', 'Phase (deg)');
             % Link x-axes so zooming/panning one affects both
@@ -967,6 +989,34 @@ classdef ControlTunerApp < handle
             ttl = [loopLabel ' Response'];
             if unstable, ttl = [ttl ' (UNSTABLE)']; end
             title(ax, ttl, 'Color', app.CLR_Gray);
+        end
+
+        function zoomFitSISO(app)
+            % Reset Bode plot x-axis to fit based on sample time (Nyquist)
+            if isempty(app.SISO_Ts) || ~isvalid(app.SISO_Ts)
+                return;
+            end
+
+            Ts = max(app.SISO_Ts.Value, 1e-6);
+            fMin = 0.01;  % Fixed minimum
+            fMax = 1 / (2 * Ts);  % Nyquist frequency
+
+            xlim(app.SISO_MagAx, [fMin fMax]);
+            xlim(app.SISO_PhaseAx, [fMin fMax]);
+        end
+
+        function zoomFitMIMO(app)
+            % Reset Bode plot x-axis to fit based on sample time (Nyquist)
+            if isempty(app.MIMO_Ts) || ~isvalid(app.MIMO_Ts)
+                return;
+            end
+
+            Ts = max(app.MIMO_Ts.Value, 1e-6);
+            fMin = 0.01;  % Fixed minimum
+            fMax = 1 / (2 * Ts);  % Nyquist frequency
+
+            xlim(app.MIMO_BodeMagAx, [fMin fMax]);
+            xlim(app.MIMO_BodePhaseAx, [fMin fMax]);
         end
 
         function updateSISOMetrics(app, bm, ~, ~)
