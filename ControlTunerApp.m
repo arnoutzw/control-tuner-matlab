@@ -50,6 +50,32 @@ classdef ControlTunerApp < handle
         % Anim controls
         SISO_PlayBtn; SISO_SpeedDrop; SISO_TimeLabel
 
+        % === MIMO UI ===
+        MIMO_Tab; MIMO_SidebarTabs
+        % Simulation
+        MIMO_Tend; MIMO_Fmin; MIMO_Fmax
+        % Signals (3 channels: cell arrays)
+        MIMO_SigType; MIMO_SigAmp; MIMO_SigFreq; MIMO_SigDelay
+        MIMO_SigDuty; MIMO_SigOff; MIMO_X0
+        MIMO_SigFreqRow; MIMO_SigDelayRow; MIMO_SigDutyRow
+        % Plant parameters (3 channels: arrays)
+        MIMO_Mass; MIMO_Cdamp; MIMO_SpK
+        % PID (3 channels: cell arrays)
+        MIMO_PIDOn; MIMO_Kp; MIMO_fi; MIMO_fd; MIMO_Tf
+        % Plot tabs & axes
+        MIMO_PlotTabs; MIMO_BodeMagAx; MIMO_BodePhaseAx
+        MIMO_Disc3DAx; MIMO_TimeAx; MIMO_MetricsLabel
+        % 3D graphics handles
+        MIMO_DiscObj; MIMO_SpringObjs; MIMO_BaseObj
+        % Animation data (3 channels)
+        MIMO_AnimData
+        % Animation controls
+        MIMO_PlayBtn; MIMO_SpeedDrop; MIMO_TimeLabel
+        % Reference tracking
+        MIMO_PathType; MIMO_PathAngle; MIMO_PathFreq; MIMO_PathDuration
+        MIMO_ExecutePathBtn; MIMO_PathDesc; MIMO_RefTrackAx
+        MIMO_RefPath  % Stores reference trajectory data
+
         % Colors
         DOF_Colors
         CLR_Amber; CLR_Blue; CLR_Green; CLR_Red; CLR_Gray
@@ -85,6 +111,23 @@ classdef ControlTunerApp < handle
             app.SISO_FiltL1   = cell(1,5);
             app.SISO_FiltL2   = cell(1,5);
 
+            % MIMO initialization (3 channels: Z, Rx, Ry)
+            app.MIMO_PIDOn = cell(1,3);
+            app.MIMO_Kp = cell(1,3);
+            app.MIMO_fi = cell(1,3);
+            app.MIMO_fd = cell(1,3);
+            app.MIMO_Tf = cell(1,3);
+            app.MIMO_SigType = cell(1,3);
+            app.MIMO_SigAmp = cell(1,3);
+            app.MIMO_SigFreq = cell(1,3);
+            app.MIMO_SigDelay = cell(1,3);
+            app.MIMO_SigDuty = cell(1,3);
+            app.MIMO_SigOff = cell(1,3);
+            % Default plant params: [Z, Rx, Ry]
+            app.MIMO_Mass = [1, 0.05, 0.05];      % kg, kg·m², kg·m²
+            app.MIMO_Cdamp = [1, 0.2, 0.2];       % Ns/m, N·m·s/rad, N·m·s/rad
+            app.MIMO_SpK = [10, 2, 2];            % N/m, N·m/rad, N·m/rad
+
             app.AnimSpeed = 1; app.AnimPaused = false;
 
             app.createUI();
@@ -101,7 +144,7 @@ classdef ControlTunerApp < handle
         end
     end
 
-    %% ===================== THEME =====================
+    %% THEME 
     methods (Access = private)
         function setThemeColors(app)
             app.CLR_Amber = [0.961 0.620 0.043];
@@ -145,9 +188,12 @@ classdef ControlTunerApp < handle
 
             % Tab backgrounds
             app.SISO_Tab.BackgroundColor = app.CLR_BG0;
+            app.MIMO_Tab.BackgroundColor = app.CLR_BG0;
 
             % Re-style all axes
-            allAxes = {app.SISO_MagAx, app.SISO_PhaseAx, app.SISO_TimePlotAx};
+            allAxes = {app.SISO_MagAx, app.SISO_PhaseAx, app.SISO_TimePlotAx, ...
+                       app.MIMO_BodeMagAx, app.MIMO_BodePhaseAx, app.MIMO_Disc3DAx, ...
+                       app.MIMO_TimeAx, app.MIMO_RefTrackAx};
             axColor = iif(app.DarkMode, [0.4 0.4 0.42], [0.45 0.45 0.50]);
             for i = 1:length(allAxes)
                 ax = allAxes{i};
@@ -231,7 +277,7 @@ classdef ControlTunerApp < handle
         end
     end
 
-    %% ===================== UI CREATION =====================
+    %% UI CREATION 
     methods (Access = private)
         function createUI(app)
             app.Fig = uifigure('Name','Control Loop Tuner',...
@@ -258,8 +304,11 @@ classdef ControlTunerApp < handle
 
             app.SISO_Tab = uitab(app.ModeTabGroup,'Title','SISO',...
                 'BackgroundColor',app.CLR_BG0);
+            app.MIMO_Tab = uitab(app.ModeTabGroup,'Title','MIMO (3-DoF)',...
+                'BackgroundColor',app.CLR_BG0);
 
             app.createSISOUI();
+            app.createMIMOUI();
         end
 
         %% ---------- SISO UI ----------
@@ -404,6 +453,238 @@ classdef ControlTunerApp < handle
                 'Value','1x','ValueChangedFcn',@(~,~) app.onSpeedChanged());
             app.SISO_TimeLabel = uilabel(ctrlG,'Text','0.00s','FontColor',app.CLR_Gray,...
                 'FontSize',11,'FontName','Courier New');
+        end
+
+        %% ---------- MIMO UI ----------
+        function createMIMOUI(app)
+            gl = uigridlayout(app.MIMO_Tab,[1 2],'ColumnWidth',{320,'1x'},...
+                'Padding',2,'ColumnSpacing',4);
+
+            % --- Sidebar ---
+            sidePanel = uipanel(gl,'BackgroundColor',app.CLR_BG1,'BorderType','none');
+            sideGL = uigridlayout(sidePanel,[1 1],'Padding',2);
+            app.MIMO_SidebarTabs = uitabgroup(sideGL);
+
+            % === Tab: Simulation ===
+            simTab = uitab(app.MIMO_SidebarTabs,'Title','Sim','BackgroundColor',app.CLR_BG1);
+            sg = uigridlayout(simTab,[25 2],'ColumnWidth',{100,'1x'},...
+                'RowHeight',repmat({25},1,25),'Padding',[6 6 6 6],'RowSpacing',3);
+
+            app.addSectionLabel(sg, 1, 'SIMULATION SETTINGS');
+            app.MIMO_Tend = app.addNumFieldMIMO(sg, 2, 'T_end (s)', 10);
+            app.MIMO_Fmin = app.addNumFieldMIMO(sg, 3, 'f_min (Hz)', 0.001);
+            app.MIMO_Fmax = app.addNumFieldMIMO(sg, 4, 'f_max (Hz)', 200);
+
+            % Signal generators for 3 channels
+            channelNames = {'Z (vert)', 'Rx (tilt)', 'Ry (tilt)'};
+            for ch = 1:3
+                rowBase = 5 + (ch-1)*6;
+                app.addSectionLabel(sg, rowBase, ['CHANNEL ' num2str(ch) ': ' channelNames{ch}]);
+
+                app.MIMO_SigType{ch} = app.addDropdownMIMO(sg, rowBase+1, 'Type', ...
+                    {'Step','Ramp','Sine','Square','Sawtooth','Reference'}, 'Step', ch);
+                app.MIMO_SigAmp{ch} = app.addNumFieldMIMO(sg, rowBase+2, 'Amplitude', 1, ch);
+                [app.MIMO_SigFreqRow{ch}, app.MIMO_SigFreq{ch}] = app.addToggleRowMIMO(sg, rowBase+3, 'Freq (Hz)', 1, ch);
+                [app.MIMO_SigDelayRow{ch}, app.MIMO_SigDelay{ch}] = app.addToggleRowMIMO(sg, rowBase+4, 'Delay (s)', 0, ch);
+                [app.MIMO_SigDutyRow{ch}, app.MIMO_SigDuty{ch}] = app.addToggleRowMIMO(sg, rowBase+5, 'Duty (%)', 50, ch);
+                app.MIMO_SigOff{ch} = app.addNumFieldMIMO(sg, rowBase+6, 'Offset', 0, ch);
+            end
+
+            % === Tab: Plant ===
+            plantTab = uitab(app.MIMO_SidebarTabs,'Title','Plant','BackgroundColor',app.CLR_BG1);
+            pg = uigridlayout(plantTab,[14 2],'ColumnWidth',{100,'1x'},...
+                'RowHeight',repmat({25},1,14),'Padding',[6 6 6 6],'RowSpacing',3);
+
+            app.addSectionLabel(pg, 1, 'PLANT PARAMETERS');
+
+            % Z channel (vertical)
+            app.addSectionLabel(pg, 3, 'Z-AXIS (Vertical)');
+            lbl1 = uilabel(pg,'Text','Mass (kg)','FontColor',app.CLR_Gray,'FontSize',11);
+            lbl1.Layout.Row=4; lbl1.Layout.Column=1;
+            ef1 = uieditfield(pg,'numeric','Value',app.MIMO_Mass(1),'FontSize',11,...
+                'ValueChangedFcn',@(src,~) app.onMIMOPlantChanged(1,'Mass',src.Value));
+            ef1.Layout.Row=4; ef1.Layout.Column=2;
+
+            lbl2 = uilabel(pg,'Text','Damping (Ns/m)','FontColor',app.CLR_Gray,'FontSize',11);
+            lbl2.Layout.Row=5; lbl2.Layout.Column=1;
+            ef2 = uieditfield(pg,'numeric','Value',app.MIMO_Cdamp(1),'FontSize',11,...
+                'ValueChangedFcn',@(src,~) app.onMIMOPlantChanged(1,'Cdamp',src.Value));
+            ef2.Layout.Row=5; ef2.Layout.Column=2;
+
+            lbl3 = uilabel(pg,'Text','Spring (N/m)','FontColor',app.CLR_Gray,'FontSize',11);
+            lbl3.Layout.Row=6; lbl3.Layout.Column=1;
+            ef3 = uieditfield(pg,'numeric','Value',app.MIMO_SpK(1),'FontSize',11,...
+                'ValueChangedFcn',@(src,~) app.onMIMOPlantChanged(1,'SpK',src.Value));
+            ef3.Layout.Row=6; ef3.Layout.Column=2;
+
+            % Rx channel (tilt X)
+            app.addSectionLabel(pg, 7, 'Rx-AXIS (Tilt X)');
+            lbl4 = uilabel(pg,'Text','Inertia (kg·m²)','FontColor',app.CLR_Gray,'FontSize',11);
+            lbl4.Layout.Row=8; lbl4.Layout.Column=1;
+            ef4 = uieditfield(pg,'numeric','Value',app.MIMO_Mass(2),'FontSize',11,...
+                'ValueChangedFcn',@(src,~) app.onMIMOPlantChanged(2,'Mass',src.Value));
+            ef4.Layout.Row=8; ef4.Layout.Column=2;
+
+            lbl5 = uilabel(pg,'Text','Damping (N·m·s)','FontColor',app.CLR_Gray,'FontSize',11);
+            lbl5.Layout.Row=9; lbl5.Layout.Column=1;
+            ef5 = uieditfield(pg,'numeric','Value',app.MIMO_Cdamp(2),'FontSize',11,...
+                'ValueChangedFcn',@(src,~) app.onMIMOPlantChanged(2,'Cdamp',src.Value));
+            ef5.Layout.Row=9; ef5.Layout.Column=2;
+
+            lbl6 = uilabel(pg,'Text','Spring (N·m/rad)','FontColor',app.CLR_Gray,'FontSize',11);
+            lbl6.Layout.Row=10; lbl6.Layout.Column=1;
+            ef6 = uieditfield(pg,'numeric','Value',app.MIMO_SpK(2),'FontSize',11,...
+                'ValueChangedFcn',@(src,~) app.onMIMOPlantChanged(2,'SpK',src.Value));
+            ef6.Layout.Row=10; ef6.Layout.Column=2;
+
+            % Ry channel (tilt Y)
+            app.addSectionLabel(pg, 11, 'Ry-AXIS (Tilt Y)');
+            lbl7 = uilabel(pg,'Text','Inertia (kg·m²)','FontColor',app.CLR_Gray,'FontSize',11);
+            lbl7.Layout.Row=12; lbl7.Layout.Column=1;
+            ef7 = uieditfield(pg,'numeric','Value',app.MIMO_Mass(3),'FontSize',11,...
+                'ValueChangedFcn',@(src,~) app.onMIMOPlantChanged(3,'Mass',src.Value));
+            ef7.Layout.Row=12; ef7.Layout.Column=2;
+
+            lbl8 = uilabel(pg,'Text','Damping (N·m·s)','FontColor',app.CLR_Gray,'FontSize',11);
+            lbl8.Layout.Row=13; lbl8.Layout.Column=1;
+            ef8 = uieditfield(pg,'numeric','Value',app.MIMO_Cdamp(3),'FontSize',11,...
+                'ValueChangedFcn',@(src,~) app.onMIMOPlantChanged(3,'Cdamp',src.Value));
+            ef8.Layout.Row=13; ef8.Layout.Column=2;
+
+            lbl9 = uilabel(pg,'Text','Spring (N·m/rad)','FontColor',app.CLR_Gray,'FontSize',11);
+            lbl9.Layout.Row=14; lbl9.Layout.Column=1;
+            ef9 = uieditfield(pg,'numeric','Value',app.MIMO_SpK(3),'FontSize',11,...
+                'ValueChangedFcn',@(src,~) app.onMIMOPlantChanged(3,'SpK',src.Value));
+            ef9.Layout.Row=14; ef9.Layout.Column=2;
+
+            % === Tab: PID ===
+            pidTab = uitab(app.MIMO_SidebarTabs,'Title','PID','BackgroundColor',app.CLR_BG1);
+            pidG = uigridlayout(pidTab,[17 2],'ColumnWidth',{100,'1x'},...
+                'RowHeight',repmat({25},1,17),'Padding',[6 6 6 6],'RowSpacing',2);
+
+            app.addSectionLabel(pidG, 1, 'PID CONTROLLERS');
+
+            % 3 PID controllers
+            for ch = 1:3
+                rowBase = 1 + (ch-1)*5;
+                col = app.DOF_Colors{ch};
+
+                lbl = uilabel(pidG,'Text',['Ch' num2str(ch) ' ' channelNames{ch}],...
+                    'FontColor',col,'FontWeight','bold','FontSize',11);
+                lbl.Layout.Row = rowBase+1; lbl.Layout.Column = 1;
+
+                app.MIMO_PIDOn{ch} = uicheckbox(pidG,'Text','Enabled','Value',false,...
+                    'FontColor',app.CLR_Gray,'FontSize',10,...
+                    'ValueChangedFcn',@(~,~) app.updateMIMO());
+                app.MIMO_PIDOn{ch}.Layout.Row = rowBase+1;
+                app.MIMO_PIDOn{ch}.Layout.Column = 2;
+
+                app.MIMO_Kp{ch} = app.addNumFieldMIMO(pidG, rowBase+2, 'Kp', 1, ch);
+                app.MIMO_fi{ch} = app.addNumFieldMIMO(pidG, rowBase+3, 'fi (Hz)', 0.08, ch);
+                app.MIMO_fd{ch} = app.addNumFieldMIMO(pidG, rowBase+4, 'fd (Hz)', 0.8, ch);
+                app.MIMO_Tf{ch} = app.addNumFieldMIMO(pidG, rowBase+5, 'Tf (s)', 0.01, ch);
+            end
+
+            % --- Plot Area ---
+            plotPanel = uipanel(gl,'BackgroundColor',app.CLR_BG0,'BorderType','none');
+            ppGL = uigridlayout(plotPanel,[3 1],'RowHeight',{22,22,'1x'},...
+                'Padding',[4 4 4 4],'RowSpacing',4);
+
+            app.MIMO_MetricsLabel = uilabel(ppGL,'Text','',...
+                'FontColor',app.CLR_Gray,'FontSize',11,...
+                'FontName','Courier New','Interpreter','tex');
+            app.MIMO_MetricsLabel.Layout.Row = 1;
+
+            % Animation controls
+            ctrlG = uigridlayout(ppGL,[1 6],'ColumnWidth',{60,60,80,100,80,80},...
+                'Padding',0,'ColumnSpacing',6);
+            ctrlG.Layout.Row = 2;
+            app.MIMO_PlayBtn = uibutton(ctrlG,'Text','Play',...
+                'ButtonPushedFcn',@(~,~) app.toggleMIMOAnim());
+            uibutton(ctrlG,'Text','Restart','ButtonPushedFcn',@(~,~) app.restartMIMOAnim());
+            app.MIMO_SpeedDrop = uidropdown(ctrlG,'Items',{'0.25x','0.5x','1x','2x','4x'},...
+                'Value','1x','ValueChangedFcn',@(~,~) app.onSpeedChanged());
+            app.MIMO_TimeLabel = uilabel(ctrlG,'Text','0.00s','FontColor',app.CLR_Gray,...
+                'FontSize',11,'FontName','Courier New');
+
+            app.MIMO_PlotTabs = uitabgroup(ppGL);
+            app.MIMO_PlotTabs.Layout.Row = 3;
+            app.MIMO_PlotTabs.SelectionChangedFcn = @(~,~) app.updateMIMO();
+
+            % Bode Tab
+            bodeTab = uitab(app.MIMO_PlotTabs,'Title','Bode Plot','BackgroundColor',app.CLR_BG0);
+            bg = uigridlayout(bodeTab,[2 1],'Padding',2,'RowSpacing',4);
+            app.MIMO_BodeMagAx = uiaxes(bg);
+            app.MIMO_BodePhaseAx = uiaxes(bg);
+            app.styleAxes(app.MIMO_BodeMagAx, 'Frequency (Hz)', 'Magnitude (dB)');
+            app.styleAxes(app.MIMO_BodePhaseAx, 'Frequency (Hz)', 'Phase (deg)');
+
+            % 3D View Tab
+            disc3DTab = uitab(app.MIMO_PlotTabs,'Title','3D View','BackgroundColor',app.CLR_BG0);
+            d3g = uigridlayout(disc3DTab,[1 1],'Padding',2);
+            app.MIMO_Disc3DAx = uiaxes(d3g);
+            app.MIMO_Disc3DAx.Color = app.CLR_BG1;
+
+            % Time Plots Tab
+            timeTab = uitab(app.MIMO_PlotTabs,'Title','Time Plots','BackgroundColor',app.CLR_BG0);
+            tg = uigridlayout(timeTab,[1 1],'Padding',2);
+            app.MIMO_TimeAx = uiaxes(tg);
+            app.styleAxes(app.MIMO_TimeAx, 'Time (s)', 'Amplitude');
+
+            % Reference Tracking Tab
+            refTab = uitab(app.MIMO_PlotTabs,'Title','Reference Tracking','BackgroundColor',app.CLR_BG0);
+            rg = uigridlayout(refTab,[1 2],'ColumnWidth',{250,'1x'},'Padding',2,'ColumnSpacing',4);
+
+            % Left panel: Path controls
+            refPanel = uipanel(rg,'BackgroundColor',app.CLR_BG1,'BorderType','none');
+            refG = uigridlayout(refPanel,[10 2],'ColumnWidth',{100,'1x'},...
+                'RowHeight',repmat({28},1,10),'Padding',[10 10 10 10],'RowSpacing',4);
+
+            uilabel(refG,'Text','PATH TRACKING','FontColor',[0.5 0.5 0.55],...
+                'FontSize',10,'FontWeight','bold').Layout.Row=1;
+            uilabel(refG,'Text','PATH TRACKING','FontColor',[0.5 0.5 0.55],...
+                'FontSize',10,'FontWeight','bold').Layout.Column=[1 2];
+
+            lbl = uilabel(refG,'Text','Path Type','FontColor',app.CLR_Gray,'FontSize',11);
+            lbl.Layout.Row=2; lbl.Layout.Column=1;
+            app.MIMO_PathType = uidropdown(refG,'Items',...
+                {'Circular Tilt','Figure-8','Spiral Up','Cone Trace'},...
+                'Value','Circular Tilt','FontSize',11);
+            app.MIMO_PathType.Layout.Row=2; app.MIMO_PathType.Layout.Column=2;
+
+            lbl2 = uilabel(refG,'Text','Tilt Angle (°)','FontColor',app.CLR_Gray,'FontSize',11);
+            lbl2.Layout.Row=3; lbl2.Layout.Column=1;
+            app.MIMO_PathAngle = uieditfield(refG,'numeric','Value',15,'FontSize',11);
+            app.MIMO_PathAngle.Layout.Row=3; app.MIMO_PathAngle.Layout.Column=2;
+
+            lbl3 = uilabel(refG,'Text','Frequency (Hz)','FontColor',app.CLR_Gray,'FontSize',11);
+            lbl3.Layout.Row=4; lbl3.Layout.Column=1;
+            app.MIMO_PathFreq = uieditfield(refG,'numeric','Value',0.1,'FontSize',11);
+            app.MIMO_PathFreq.Layout.Row=4; app.MIMO_PathFreq.Layout.Column=2;
+
+            lbl4 = uilabel(refG,'Text','Duration (s)','FontColor',app.CLR_Gray,'FontSize',11);
+            lbl4.Layout.Row=5; lbl4.Layout.Column=1;
+            app.MIMO_PathDuration = uieditfield(refG,'numeric','Value',10,'FontSize',11);
+            app.MIMO_PathDuration.Layout.Row=5; app.MIMO_PathDuration.Layout.Column=2;
+
+            app.MIMO_ExecutePathBtn = uibutton(refG,'Text','Execute Path',...
+                'FontSize',12,'FontWeight','bold',...
+                'ButtonPushedFcn',@(~,~) app.executeMIMOPath());
+            app.MIMO_ExecutePathBtn.Layout.Row=7; app.MIMO_ExecutePathBtn.Layout.Column=[1 2];
+
+            % Description
+            app.MIMO_PathDesc = uilabel(refG,'Text','',...
+                'FontColor',app.CLR_Gray,'FontSize',10,'WordWrap','on');
+            app.MIMO_PathDesc.Layout.Row=[8 10]; app.MIMO_PathDesc.Layout.Column=[1 2];
+            app.updateMIMOPathDescription();
+            app.MIMO_PathType.ValueChangedFcn = @(~,~) app.updateMIMOPathDescription();
+
+            % Right panel: 3D visualization
+            refAxPanel = uipanel(rg,'BackgroundColor',app.CLR_BG1,'BorderType','none');
+            refAxG = uigridlayout(refAxPanel,[1 1],'Padding',2);
+            app.MIMO_RefTrackAx = uiaxes(refAxG);
+            app.MIMO_RefTrackAx.Color = app.CLR_BG1;
+            title(app.MIMO_RefTrackAx,'Reference Path Preview','Color',app.CLR_Gray);
         end
 
         %% ===================== SISO UPDATE =====================
@@ -558,6 +839,314 @@ classdef ControlTunerApp < handle
             end
         end
 
+        %% ===================== MIMO UPDATE =====================
+        function updateMIMO(app)
+            try
+                % Check if UI is initialized
+                if isempty(app.MIMO_Tend) || ~isvalid(app.MIMO_Tend)
+                    return;
+                end
+
+                % Simulation params
+                tEnd = max(app.MIMO_Tend.Value, 0.1);
+                fMin = max(app.MIMO_Fmin.Value, 1e-6);
+                fMax = max(app.MIMO_Fmax.Value, fMin*10);
+                nPts = 2000; nFreq = 600;
+
+                % Frequency array (log-spaced)
+                wMin = fMin*2*pi; wMax = fMax*2*pi;
+                freqs = logspace(log10(wMin), log10(wMax), nFreq);
+
+                % Build systems for 3 channels
+                mag = cell(1,3); phase = cell(1,3);
+                y = cell(1,3); u = cell(1,3);
+                t = [];
+
+                for ch = 1:3
+                    % Build plant TF for this channel
+                    [gn, gd] = app.getMIMOPlantTF(ch);
+                    % Build PID TF for this channel
+                    [cn, cd] = app.getMIMOPIDTF(ch);
+                    % Build system (no filters for MIMO)
+                    filts = {};
+                    sys = ControlTunerApp.buildSystemTF(gn, gd, cn, cd, filts);
+
+                    % Use closed-loop if PID enabled, else open-loop
+                    if ~isempty(app.MIMO_PIDOn{ch}) && isvalid(app.MIMO_PIDOn{ch}) && ...
+                            app.MIMO_PIDOn{ch}.Value
+                        simTF = sys.cl;
+                    else
+                        simTF = sys.ol;
+                    end
+
+                    % Frequency response (open-loop for Bode)
+                    [mag{ch}, phase{ch}] = ControlTunerApp.freqResponse(sys.ol.n, sys.ol.d, freqs);
+
+                    % State-space for simulation
+                    ss_sys = ControlTunerApp.tf2ss_manual(simTF.n, simTF.d);
+
+                    % Custom signal simulation
+                    uFn = app.buildMIMOInputFn(ch);
+                    [t, y{ch}, u{ch}, ~] = ControlTunerApp.simCustom_calc(ss_sys, uFn, tEnd, nPts, []);
+                end
+
+                % Plot based on active tab
+                tab = app.MIMO_PlotTabs.SelectedTab;
+                if strcmp(tab.Title, 'Bode Plot')
+                    app.plotMIMOBode(freqs, mag, phase);
+                elseif strcmp(tab.Title, 'Time Plots')
+                    app.plotMIMOTime(t, y, u);
+                elseif strcmp(tab.Title, '3D View')
+                    % Draw 3D disc visualization
+                    app.drawMIMODisc3D();
+                end
+
+                % Store animation data and start animation
+                app.MIMO_AnimData = struct('t',t,'z',y{1},'rx',y{2},'ry',y{3});
+                if strcmp(tab.Title, '3D View')
+                    app.restartMIMOAnim();
+                end
+
+            catch ex
+                disp(['MIMO Update Error: ' ex.message]);
+            end
+        end
+
+        function [num, den] = getMIMOPlantTF(app, ch)
+            % Returns plant TF for channel ch (1=Z, 2=Rx, 3=Ry)
+            % All use mass-spring-damper form: G(s) = 1/(ms^2 + cs + k)
+            m = max(app.MIMO_Mass(ch), 1e-6);
+            c = max(app.MIMO_Cdamp(ch), 0);
+            k = max(app.MIMO_SpK(ch), 1e-6);
+            num = 1;
+            den = [k, c, m];
+        end
+
+        function [num, den] = getMIMOPIDTF(app, ch)
+            % Returns PID TF for channel ch
+            % Check if UI is initialized
+            if isempty(app.MIMO_PIDOn{ch}) || ~isvalid(app.MIMO_PIDOn{ch}) || ...
+                    ~app.MIMO_PIDOn{ch}.Value
+                num = [1]; den = [1]; return;
+            end
+            Kp = app.MIMO_Kp{ch}.Value;
+            fi = app.MIMO_fi{ch}.Value;
+            fd = app.MIMO_fd{ch}.Value;
+            Tf = max(app.MIMO_Tf{ch}.Value, 1e-6);
+            wi = 2*pi*fi; wd = 2*pi*fd;
+            Ki = Kp * wi;
+            Kd = 0; if wd > 1e-15, Kd = Kp / wd; end
+
+            if abs(Ki) < 1e-15 && abs(Kd) < 1e-15
+                num = [max(Kp, 1e-10)]; den = [1];
+            elseif abs(Ki) < 1e-15
+                num = [Kp, Kp*Tf+Kd]; den = [1, Tf];
+            else
+                num = [Ki, Kp+Ki*Tf, Kp*Tf+Kd]; den = [0, 1, Tf];
+            end
+        end
+
+        function uFn = buildMIMOInputFn(app, ch)
+            % Returns input function for channel ch
+            % Check if UI is initialized
+            if isempty(app.MIMO_SigType{ch}) || ~isvalid(app.MIMO_SigType{ch})
+                uFn = @(t) 0; return;
+            end
+
+            sig = app.MIMO_SigType{ch}.Value;
+
+            % Special case: Reference tracking mode
+            if strcmp(sig, 'Reference') && ~isempty(app.MIMO_RefPath)
+                refData = app.MIMO_RefPath;
+                switch ch
+                    case 1  % Z channel
+                        uFn = @(t) interp1(refData.t, refData.z, mod(t, refData.t(end)), 'linear', 0);
+                    case 2  % Rx channel
+                        uFn = @(t) interp1(refData.t, refData.rx, mod(t, refData.t(end)), 'linear', 0);
+                    case 3  % Ry channel
+                        uFn = @(t) interp1(refData.t, refData.ry, mod(t, refData.t(end)), 'linear', 0);
+                    otherwise
+                        uFn = @(t) 0;
+                end
+                return;
+            end
+
+            % Standard signal types
+            amp = app.MIMO_SigAmp{ch}.Value;
+            off = app.MIMO_SigOff{ch}.Value;
+            freq = max(app.MIMO_SigFreq{ch}.Value, 1e-6);
+            td = app.MIMO_SigDelay{ch}.Value;
+            duty = app.MIMO_SigDuty{ch}.Value / 100;
+
+            switch sig
+                case 'Step',     uFn = @(t) off + amp*(t>=td);
+                case 'Ramp',     uFn = @(t) off + amp*max(t-td,0);
+                case 'Sine',     uFn = @(t) off + amp*sin(2*pi*freq*t);
+                case 'Square',   uFn = @(t) off + amp*(2*(mod(freq*t,1)<duty)-1);
+                case 'Sawtooth', uFn = @(t) off + amp*(2*mod(freq*t,1)-1);
+                otherwise,       uFn = @(t) off;
+            end
+        end
+
+        function plotMIMOBode(app, freqs, mag, phase)
+            % Plots 3 overlaid Bode plots with color coding
+            ax1 = app.MIMO_BodeMagAx; ax2 = app.MIMO_BodePhaseAx;
+            fHz = freqs / (2*pi);
+            fMin = app.MIMO_Fmin.Value; fMax = app.MIMO_Fmax.Value;
+
+            refClr = app.CLR_Grid;
+            channelNames = {'Z', 'Rx', 'Ry'};
+
+            % Magnitude plot
+            cla(ax1); hold(ax1,'on');
+            plot(ax1, [fMin fMax], [0 0], '--', 'Color', refClr, 'LineWidth', 0.5);
+            for ch = 1:3
+                plot(ax1, fHz, mag{ch}, '-', 'Color', app.DOF_Colors{ch}, 'LineWidth', 2);
+            end
+            hold(ax1,'off');
+            ax1.XScale = 'log'; xlim(ax1, [fMin fMax]);
+            legend(ax1, channelNames, 'TextColor', app.CLR_Gray, ...
+                'Color', app.CLR_BG2, 'EdgeColor', app.CLR_Grid, 'FontSize', 9);
+            title(ax1, '|L(j\omega)| (dB)', 'Color', app.CLR_Gray);
+
+            % Phase plot
+            cla(ax2); hold(ax2,'on');
+            plot(ax2, [fMin fMax], [-180 -180], '--', 'Color', refClr, 'LineWidth', 0.5);
+            for ch = 1:3
+                plot(ax2, fHz, phase{ch}, '-', 'Color', app.DOF_Colors{ch}, 'LineWidth', 2);
+            end
+            hold(ax2,'off');
+            ax2.XScale = 'log'; xlim(ax2, [fMin fMax]);
+            legend(ax2, channelNames, 'TextColor', app.CLR_Gray, ...
+                'Color', app.CLR_BG2, 'EdgeColor', app.CLR_Grid, 'FontSize', 9);
+            title(ax2, '\angle L(j\omega) (deg)', 'Color', app.CLR_Gray);
+        end
+
+        function plotMIMOTime(app, t, y, u)
+            % Plots time responses for 3 channels
+            ax = app.MIMO_TimeAx;
+            channelNames = {'Z', 'Rx', 'Ry'};
+
+            cla(ax); hold(ax,'on');
+            % Plot inputs (dashed)
+            for ch = 1:3
+                plot(ax, t, u{ch}, '--', 'Color', app.DOF_Colors{ch}, 'LineWidth', 1);
+            end
+            % Plot outputs (solid)
+            for ch = 1:3
+                plot(ax, t, y{ch}, '-', 'Color', app.DOF_Colors{ch}, 'LineWidth', 2);
+            end
+            hold(ax,'off');
+
+            % Create legend entries
+            legEntries = cell(1,6);
+            for ch = 1:3
+                legEntries{ch} = [channelNames{ch} ' input'];
+                legEntries{ch+3} = [channelNames{ch} ' output'];
+            end
+            legend(ax, legEntries, 'TextColor', app.CLR_Gray, ...
+                'Color', app.CLR_BG2, 'EdgeColor', app.CLR_Grid, 'FontSize', 8);
+            title(ax, 'Time Domain Response', 'Color', app.CLR_Gray);
+        end
+
+        function toggleMIMOAnim(app)
+            app.AnimPaused = ~app.AnimPaused;
+            if app.AnimPaused
+                app.MIMO_PlayBtn.Text = 'Play';
+                if ~isempty(app.AnimTimer) && isvalid(app.AnimTimer)
+                    stop(app.AnimTimer);
+                end
+            else
+                app.MIMO_PlayBtn.Text = 'Pause';
+                app.AnimStartTic = tic;
+                if ~isempty(app.AnimTimer) && isvalid(app.AnimTimer)
+                    start(app.AnimTimer);
+                end
+            end
+        end
+
+        function restartMIMOAnim(app)
+            if ~isempty(app.AnimTimer) && isvalid(app.AnimTimer)
+                stop(app.AnimTimer); delete(app.AnimTimer);
+            end
+            if isempty(app.MIMO_AnimData), return; end
+            app.AnimPaused = false;
+            app.MIMO_PlayBtn.Text = 'Pause';
+            app.AnimStartTic = tic;
+            app.AnimTimer = timer('ExecutionMode','fixedRate','Period',0.04,...
+                'TimerFcn',@(~,~) app.mimoAnimCallback(),...
+                'ErrorFcn',@(~,~) []);
+            start(app.AnimTimer);
+        end
+
+        function mimoAnimCallback(app)
+            if isempty(app.MIMO_AnimData) || ~isvalid(app.Fig), return; end
+            if app.AnimPaused, return; end
+            elapsed = toc(app.AnimStartTic) * app.AnimSpeed;
+            tEnd = app.MIMO_AnimData.t(end);
+            tMod = mod(elapsed, tEnd);
+
+            % Interpolate 3 channels
+            idx = tMod / tEnd * (length(app.MIMO_AnimData.t)-1) + 1;
+            i0 = max(1, min(floor(idx), length(app.MIMO_AnimData.t)-1));
+            alpha = idx - floor(idx);
+
+            % Helper function for interpolation
+            interp1val = @(arr, i0, alpha) arr(i0)*(1-alpha) + arr(min(i0+1,end))*alpha;
+
+            z  = interp1val(app.MIMO_AnimData.z, i0, alpha);
+            rx = interp1val(app.MIMO_AnimData.rx, i0, alpha) * pi/180;  % deg to rad
+            ry = interp1val(app.MIMO_AnimData.ry, i0, alpha) * pi/180;
+
+            if ~isfinite(z), z = 0; end
+            if ~isfinite(rx), rx = 0; end
+            if ~isfinite(ry), ry = 0; end
+
+            % Update 3D disc position
+            app.updateMIMODisc3DPosition(z, rx, ry);
+
+            % Update time label
+            app.MIMO_TimeLabel.Text = sprintf('%.2fs / %.1fs', tMod, tEnd);
+        end
+
+        function onMIMOPlantChanged(app, ch, param, val)
+            % Update plant parameter for channel ch
+            switch param
+                case 'Mass'
+                    app.MIMO_Mass(ch) = val;
+                case 'Cdamp'
+                    app.MIMO_Cdamp(ch) = val;
+                case 'SpK'
+                    app.MIMO_SpK(ch) = val;
+            end
+            app.updateMIMO();
+        end
+
+        %% ===================== MIMO UI HELPERS =====================
+        function ef = addNumFieldMIMO(app, grid, row, label, val, ~)
+            lbl = uilabel(grid,'Text',label,'FontColor',app.CLR_Gray,'FontSize',11);
+            lbl.Layout.Row = row; lbl.Layout.Column = 1;
+            ef = uieditfield(grid,'numeric','Value',val,'FontSize',11,...
+                'ValueChangedFcn',@(~,~) app.updateMIMO());
+            ef.Layout.Row = row; ef.Layout.Column = 2;
+        end
+
+        function dd = addDropdownMIMO(app, grid, row, label, items, val, ~)
+            lbl = uilabel(grid,'Text',label,'FontColor',app.CLR_Gray,'FontSize',11);
+            lbl.Layout.Row = row; lbl.Layout.Column = 1;
+            dd = uidropdown(grid,'Items',items,'Value',val,'FontSize',11,...
+                'ValueChangedFcn',@(~,~) app.updateMIMO());
+            dd.Layout.Row = row; dd.Layout.Column = 2;
+        end
+
+        function [lbl, ef] = addToggleRowMIMO(app, grid, row, label, val, ~)
+            lbl = uilabel(grid,'Text',label,'FontColor',app.CLR_Gray,'FontSize',11);
+            lbl.Layout.Row = row; lbl.Layout.Column = 1;
+            ef = uieditfield(grid,'numeric','Value',val,'FontSize',11,...
+                'ValueChangedFcn',@(~,~) app.updateMIMO());
+            ef.Layout.Row = row; ef.Layout.Column = 2;
+        end
+
         %% ===================== MSD DRAWING =====================
         function drawMSD(app)
             ax = app.SISO_MSD_Ax;
@@ -699,9 +1288,251 @@ classdef ControlTunerApp < handle
             app.SISO_TimeLabel.Text = sprintf('%.2fs / %.1fs', tMod, app.AnimData.tEnd);
         end
 
+        %% ===================== MIMO 3D VISUALIZATION =====================
+        function drawMIMODisc3D(app)
+            ax = app.MIMO_Disc3DAx;
+            cla(ax); hold(ax,'on');
+
+            % Base plane
+            [Xbase, Ybase] = meshgrid([-1 1], [-1 1]);
+            Zbase = zeros(size(Xbase)) - 0.5;
+            app.MIMO_BaseObj = surf(ax, Xbase, Ybase, Zbase, ...
+                'FaceColor', [0.7 0.7 0.7], 'EdgeColor','none','FaceAlpha',0.3);
+
+            % Disc (cylinder)
+            [X, Y, Z] = cylinder(0.5, 32);
+            Z = Z * 0.1 - 0.05;  % Thickness 0.1m centered
+            app.MIMO_DiscObj = surf(ax, X, Y, Z, ...
+                'FaceColor', app.CLR_Amber, 'EdgeColor', app.CLR_Amber, ...
+                'FaceAlpha', 0.8, 'LineWidth', 0.5);
+
+            % 4 Springs at corners
+            springPos = [0.35 0.35; -0.35 0.35; -0.35 -0.35; 0.35 -0.35];
+            app.MIMO_SpringObjs = cell(1,4);
+            for i = 1:4
+                % Create helix from base to disc
+                theta = linspace(0, 4*pi, 50);
+                r = 0.05;
+                xh = springPos(i,1) + r*cos(theta);
+                yh = springPos(i,2) + r*sin(theta);
+                zh = linspace(-0.5, 0, 50);  % From base to disc
+                col = app.DOF_Colors{mod(i-1,3)+1};
+                app.MIMO_SpringObjs{i} = plot3(ax, xh, yh, zh, ...
+                    'Color', col, 'LineWidth', 2);
+            end
+
+            % Axis settings
+            axis(ax, 'equal');
+            xlim(ax, [-1 1]); ylim(ax, [-1 1]); zlim(ax, [-0.8 1.5]);
+            view(ax, 45, 20);  % Azimuth, elevation
+            xlabel(ax, 'X', 'Color', app.CLR_Gray);
+            ylabel(ax, 'Y', 'Color', app.CLR_Gray);
+            zlabel(ax, 'Z', 'Color', app.CLR_Gray);
+            grid(ax, 'on');
+            ax.GridColor = app.CLR_Grid;
+            ax.XColor = [0.4 0.4 0.42];
+            ax.YColor = [0.4 0.4 0.42];
+            ax.ZColor = [0.4 0.4 0.42];
+            title(ax, '3-DoF Tiltable Platform', 'Color', app.CLR_Gray);
+
+            hold(ax,'off');
+        end
+
+        function updateMIMODisc3DPosition(app, z, rx, ry)
+            % z: vertical position (m)
+            % rx, ry: rotations (radians)
+
+            if isempty(app.MIMO_DiscObj) || ~isvalid(app.MIMO_DiscObj)
+                return;
+            end
+
+            % Create rotation matrices
+            Rx = [1 0 0; 0 cos(rx) -sin(rx); 0 sin(rx) cos(rx)];
+            Ry = [cos(ry) 0 sin(ry); 0 1 0; -sin(ry) 0 cos(ry)];
+            R = Ry * Rx;  % Combined rotation
+
+            % Get original disc vertices
+            [X, Y, Z] = cylinder(0.5, 32);
+            Z = Z * 0.1 - 0.05;
+
+            % Rotate and translate
+            for i = 1:numel(X)
+                v = R * [X(i); Y(i); Z(i)];
+                X(i) = v(1);
+                Y(i) = v(2);
+                Z(i) = v(3) + z;
+            end
+
+            % Update disc
+            set(app.MIMO_DiscObj, 'XData', X, 'YData', Y, 'ZData', Z);
+
+            % Update springs
+            springPos = [0.35 0.35; -0.35 0.35; -0.35 -0.35; 0.35 -0.35];
+            for i = 1:4
+                % Top attachment point on disc (after rotation and translation)
+                vtop = R * [springPos(i,1); springPos(i,2); 0] + [0; 0; z];
+
+                % Spring helix from base to top
+                theta = linspace(0, 4*pi, 50);
+                r = 0.05;
+                % Interpolate spring path
+                xh = linspace(springPos(i,1), vtop(1), 50) + r*cos(theta).*linspace(1,0.3,50);
+                yh = linspace(springPos(i,2), vtop(2), 50) + r*sin(theta).*linspace(1,0.3,50);
+                zh = linspace(-0.5, vtop(3), 50);
+
+                set(app.MIMO_SpringObjs{i}, 'XData', xh, 'YData', yh, 'ZData', zh);
+            end
+        end
+
+        function updateMIMOPathDescription(app)
+            % Update description text based on selected path type
+            if isempty(app.MIMO_PathType) || ~isvalid(app.MIMO_PathType)
+                return;
+            end
+
+            pathType = app.MIMO_PathType.Value;
+            angle = app.MIMO_PathAngle.Value;
+            freq = app.MIMO_PathFreq.Value;
+
+            switch pathType
+                case 'Circular Tilt'
+                    desc = sprintf(['Maintains a constant %.1f° tilt while rotating\n' ...
+                                   'around the Z-axis at %.2f Hz.\n\n' ...
+                                   'Rx(t) = %.1f·cos(2πft)\n' ...
+                                   'Ry(t) = %.1f·sin(2πft)\n' ...
+                                   'Z(t) = 0'], ...
+                                   angle, freq, angle, angle);
+                case 'Figure-8'
+                    desc = sprintf(['Creates a figure-8 pattern with %.1f° max tilt.\n\n' ...
+                                   'Rx(t) = %.1f·sin(2πft)\n' ...
+                                   'Ry(t) = %.1f·sin(4πft)\n' ...
+                                   'Z(t) = 0'], ...
+                                   angle, angle, angle);
+                case 'Spiral Up'
+                    desc = sprintf(['Spirals upward while tilting %.1f° at %.2f Hz.\n\n' ...
+                                   'Rx(t) = %.1f·cos(2πft)\n' ...
+                                   'Ry(t) = %.1f·sin(2πft)\n' ...
+                                   'Z(t) = 0.05·t'], ...
+                                   angle, freq, angle, angle);
+                case 'Cone Trace'
+                    desc = sprintf(['Traces a cone with %.1f° tilt at %.2f Hz,\n' ...
+                                   'oscillating vertically.\n\n' ...
+                                   'Rx(t) = %.1f·cos(2πft)\n' ...
+                                   'Ry(t) = %.1f·sin(2πft)\n' ...
+                                   'Z(t) = 0.1·sin(2πft)'], ...
+                                   angle, freq, angle, angle);
+                otherwise
+                    desc = 'Unknown path type';
+            end
+
+            app.MIMO_PathDesc.Text = desc;
+        end
+
+        function executeMIMOPath(app)
+            % Execute the selected reference tracking path
+            try
+                % Get path parameters
+                pathType = app.MIMO_PathType.Value;
+                angle = app.MIMO_PathAngle.Value;  % degrees
+                freq = app.MIMO_PathFreq.Value;     % Hz
+                duration = app.MIMO_PathDuration.Value;  % seconds
+
+                % Generate time vector
+                dt = 0.01;  % 10ms timestep
+                t = 0:dt:duration;
+
+                % Generate reference trajectories based on path type
+                switch pathType
+                    case 'Circular Tilt'
+                        % Constant tilt rotating around Z-axis
+                        rxRef = angle * cos(2*pi*freq*t);  % degrees
+                        ryRef = angle * sin(2*pi*freq*t);  % degrees
+                        zRef = zeros(size(t));             % meters
+
+                    case 'Figure-8'
+                        % Figure-8 pattern
+                        rxRef = angle * sin(2*pi*freq*t);
+                        ryRef = angle * sin(4*pi*freq*t);
+                        zRef = zeros(size(t));
+
+                    case 'Spiral Up'
+                        % Spiral upward
+                        rxRef = angle * cos(2*pi*freq*t);
+                        ryRef = angle * sin(2*pi*freq*t);
+                        zRef = 0.05 * t;  % Rise at 5cm/s
+
+                    case 'Cone Trace'
+                        % Cone with vertical oscillation
+                        rxRef = angle * cos(2*pi*freq*t);
+                        ryRef = angle * sin(2*pi*freq*t);
+                        zRef = 0.1 * sin(2*pi*freq*t);
+
+                    otherwise
+                        error('Unknown path type: %s', pathType);
+                end
+
+                % Preview the path in the reference tracking axes
+                ax = app.MIMO_RefTrackAx;
+                cla(ax); hold(ax, 'on');
+
+                % Plot 3D reference path
+                plot3(ax, rxRef, ryRef, zRef, 'LineWidth', 2, 'Color', app.CLR_Amber);
+                scatter3(ax, rxRef(1), ryRef(1), zRef(1), 100, 'g', 'filled');  % Start
+                scatter3(ax, rxRef(end), ryRef(end), zRef(end), 100, 'r', 'filled');  % End
+
+                xlabel(ax, 'Rx (deg)'); ylabel(ax, 'Ry (deg)'); zlabel(ax, 'Z (m)');
+                title(ax, sprintf('%s Reference Path', pathType), 'Color', app.CLR_Gray);
+                grid(ax, 'on');
+                axis(ax, 'equal');
+                view(ax, 45, 20);
+                hold(ax, 'off');
+
+                % Store reference trajectories for tracking visualization BEFORE updating UI
+                app.MIMO_RefPath = struct('t', t, 'rx', rxRef, 'ry', ryRef, 'z', zRef);
+
+                % Update signal generators for each channel to track the reference
+                % Channel 1: Z
+                app.MIMO_SigType{1}.Value = 'Reference';
+                app.MIMO_SigAmp{1}.Value = max(abs(zRef));
+                app.MIMO_SigFreq{1}.Value = freq;
+
+                % Channel 2: Rx
+                app.MIMO_SigType{2}.Value = 'Reference';
+                app.MIMO_SigAmp{2}.Value = angle;
+                app.MIMO_SigFreq{2}.Value = freq;
+
+                % Channel 3: Ry
+                app.MIMO_SigType{3}.Value = 'Reference';
+                app.MIMO_SigAmp{3}.Value = angle;
+                app.MIMO_SigFreq{3}.Value = freq;
+
+                % Enable all PID controllers for tracking
+                for ch = 1:3
+                    if ~isempty(app.MIMO_PIDOn{ch}) && isvalid(app.MIMO_PIDOn{ch})
+                        app.MIMO_PIDOn{ch}.Value = true;
+                    end
+                end
+
+                % Update the MIMO simulation with new parameters
+                app.updateMIMO();
+
+                % Switch to 3D View tab to see the result
+                app.MIMO_PlotTabs.SelectedTab = app.MIMO_PlotTabs.Children(2);  % 3D View tab
+
+                disp(['Reference tracking path "' pathType '" loaded successfully.']);
+
+            catch ex
+                disp(['Execute Path Error: ' ex.message]);
+            end
+        end
+
         %% ===================== CALLBACKS =====================
         function onModeTabChanged(app)
-            app.updateSISO();
+            if app.ModeTabGroup.SelectedTab == app.MIMO_Tab
+                app.updateMIMO();
+            else
+                app.updateSISO();
+            end
         end
 
         function onSISOPlotTabChanged(app)
@@ -984,7 +1815,7 @@ classdef ControlTunerApp < handle
         end
     end
 
-    %% ===================== STATIC MATH METHODS =====================
+    %% STATIC MATH METHODS 
     methods (Static)
         % Polynomial multiplication (ascending order: [a0, a1, a2, ...])
         function r = polyMul(p, q)
@@ -1141,7 +1972,7 @@ classdef ControlTunerApp < handle
     end
 end
 
-%% ===================== UTILITY FUNCTIONS =====================
+%%  UTILITY FUNCTIONS 
 function s = tf2onoff(val)
     if val, s = 'on'; else, s = 'off'; end
 end
