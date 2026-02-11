@@ -1749,9 +1749,21 @@ classdef ControlTunerApp < handle
                 freq = app.MIMO_PathFreq.Value;     % Hz
                 duration = app.MIMO_PathDuration.Value;  % seconds
 
+                % Adjust duration to complete full cycles (always end where started)
+                period = 1 / freq;  % Period of one cycle
+                nCycles = max(1, round(duration / period));  % At least 1 full cycle
+                duration = nCycles * period;  % Exact duration for complete cycles
+
                 % Generate time vector
                 dt = 0.01;  % 10ms timestep
                 t = 0:dt:duration;
+
+                % Info message about adjusted duration
+                if nCycles == 1
+                    disp(sprintf('Executing %d complete cycle (%.2f seconds)', nCycles, duration));
+                else
+                    disp(sprintf('Executing %d complete cycles (%.2f seconds)', nCycles, duration));
+                end
 
                 % Generate reference trajectories based on path type
                 switch pathType
@@ -1801,6 +1813,11 @@ classdef ControlTunerApp < handle
 
                 % Store reference trajectories for tracking visualization BEFORE updating UI
                 app.MIMO_RefPath = struct('t', t, 'rx', rxRef, 'ry', ryRef, 'z', zRef);
+
+                % Update simulation time to match path duration (for slow movements)
+                if ~isempty(app.MIMO_Tend) && isvalid(app.MIMO_Tend)
+                    app.MIMO_Tend.Value = duration;
+                end
 
                 % Update signal generators for each channel to track the reference
                 % Channel 1: Z
