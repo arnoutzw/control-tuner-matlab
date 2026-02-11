@@ -66,7 +66,7 @@ classdef ControlTunerApp < handle
         MIMO_PlotTabs; MIMO_BodeMagAx; MIMO_BodePhaseAx; MIMO_ZoomFitBtn
         MIMO_Disc3DAx; MIMO_TimeAx; MIMO_MetricsLabel
         % 3D graphics handles
-        MIMO_DiscObj; MIMO_SpringObjs; MIMO_BaseObj
+        MIMO_DiscObj; MIMO_SpringObjs; MIMO_BaseObj; MIMO_CoordAxes
         % Animation data (3 channels)
         MIMO_AnimData
         % Animation controls
@@ -1611,6 +1611,22 @@ classdef ControlTunerApp < handle
             lighting(ax, 'gouraud');  % Smooth lighting
             material(ax, 'shiny');
 
+            % Coordinate system axes at disc center
+            axisLength = 0.3;  % Length of coordinate arrows
+            app.MIMO_CoordAxes = cell(1,3);
+
+            % X-axis (red)
+            app.MIMO_CoordAxes{1} = quiver3(ax, 0, 0, 0, axisLength, 0, 0, ...
+                'Color', [0.8 0.2 0.2], 'LineWidth', 2.5, 'MaxHeadSize', 0.5);
+
+            % Y-axis (green)
+            app.MIMO_CoordAxes{2} = quiver3(ax, 0, 0, 0, 0, axisLength, 0, ...
+                'Color', [0.2 0.8 0.2], 'LineWidth', 2.5, 'MaxHeadSize', 0.5);
+
+            % Z-axis (blue)
+            app.MIMO_CoordAxes{3} = quiver3(ax, 0, 0, 0, 0, 0, axisLength, ...
+                'Color', [0.2 0.2 0.8], 'LineWidth', 2.5, 'MaxHeadSize', 0.5);
+
             hold(ax,'off');
         end
 
@@ -1740,6 +1756,39 @@ classdef ControlTunerApp < handle
                 % Update spring surface
                 if ~isempty(app.MIMO_SpringObjs{i}) && isvalid(app.MIMO_SpringObjs{i})
                     set(app.MIMO_SpringObjs{i}, 'XData', X, 'YData', Y, 'ZData', Z);
+                end
+            end
+
+            % Update coordinate system axes (rotate with disc)
+            if ~isempty(app.MIMO_CoordAxes) && iscell(app.MIMO_CoordAxes)
+                axisLength = 0.3;
+
+                % Original axis directions
+                xAxis = [axisLength; 0; 0];
+                yAxis = [0; axisLength; 0];
+                zAxis = [0; 0; axisLength];
+
+                % Rotate axes
+                xAxisRot = R * xAxis;
+                yAxisRot = R * yAxis;
+                zAxisRot = R * zAxis;
+
+                % Update X-axis (red)
+                if length(app.MIMO_CoordAxes) >= 1 && ~isempty(app.MIMO_CoordAxes{1}) && isvalid(app.MIMO_CoordAxes{1})
+                    set(app.MIMO_CoordAxes{1}, 'XData', 0, 'YData', 0, 'ZData', z, ...
+                        'UData', xAxisRot(1), 'VData', xAxisRot(2), 'WData', xAxisRot(3));
+                end
+
+                % Update Y-axis (green)
+                if length(app.MIMO_CoordAxes) >= 2 && ~isempty(app.MIMO_CoordAxes{2}) && isvalid(app.MIMO_CoordAxes{2})
+                    set(app.MIMO_CoordAxes{2}, 'XData', 0, 'YData', 0, 'ZData', z, ...
+                        'UData', yAxisRot(1), 'VData', yAxisRot(2), 'WData', yAxisRot(3));
+                end
+
+                % Update Z-axis (blue)
+                if length(app.MIMO_CoordAxes) >= 3 && ~isempty(app.MIMO_CoordAxes{3}) && isvalid(app.MIMO_CoordAxes{3})
+                    set(app.MIMO_CoordAxes{3}, 'XData', 0, 'YData', 0, 'ZData', z, ...
+                        'UData', zAxisRot(1), 'VData', zAxisRot(2), 'WData', zAxisRot(3));
                 end
             end
         end
