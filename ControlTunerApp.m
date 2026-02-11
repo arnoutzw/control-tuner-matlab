@@ -1908,7 +1908,37 @@ classdef ControlTunerApp < handle
                     error('ts_z must be a timeseries object');
                 end
 
-                % Extract time and data
+                % Extract and validate data dimensions
+                % Remove singleton dimensions and ensure data is 1D
+                ts_rx.Data = squeeze(ts_rx.Data);
+                ts_ry.Data = squeeze(ts_ry.Data);
+                ts_z.Data = squeeze(ts_z.Data);
+
+                % Check if still multi-dimensional after squeeze
+                if ndims(ts_rx.Data) > 2 || (ismatrix(ts_rx.Data) && size(ts_rx.Data, 2) > 1)
+                    warning('ts_rx has multi-column data. Using first column only.');
+                    ts_rx.Data = ts_rx.Data(:, 1);
+                end
+                if ndims(ts_ry.Data) > 2 || (ismatrix(ts_ry.Data) && size(ts_ry.Data, 2) > 1)
+                    warning('ts_ry has multi-column data. Using first column only.');
+                    ts_ry.Data = ts_ry.Data(:, 1);
+                end
+                if ndims(ts_z.Data) > 2 || (ismatrix(ts_z.Data) && size(ts_z.Data, 2) > 1)
+                    warning('ts_z has multi-column data. Using first column only.');
+                    ts_z.Data = ts_z.Data(:, 1);
+                end
+
+                % Ensure data is a column vector
+                ts_rx.Data = ts_rx.Data(:);
+                ts_ry.Data = ts_ry.Data(:);
+                ts_z.Data = ts_z.Data(:);
+
+                % Validate final dimensions
+                if ~isvector(ts_rx.Data) || ~isvector(ts_ry.Data) || ~isvector(ts_z.Data)
+                    error('Data must be 1-dimensional vectors after processing.');
+                end
+
+                % Extract time vectors
                 t_rx = ts_rx.Time;
                 t_ry = ts_ry.Time;
                 t_z = ts_z.Time;
