@@ -76,6 +76,11 @@ classdef ControlTunerApp < handle
         MIMO_PathType; MIMO_PathAngle; MIMO_PathFreq; MIMO_PathDuration
         MIMO_ExecutePathBtn; MIMO_PathDesc; MIMO_RefTrackAx
         MIMO_RefPath  % Stores reference trajectory data
+        % Data playback
+        MIMO_LoadDataBtn; MIMO_PlayDataBtn; MIMO_PlaybackPreviewAx
+        MIMO_RxInfoLabel; MIMO_RyInfoLabel; MIMO_ZInfoLabel; MIMO_DurationLabel
+        MIMO_PlaybackInstr
+        MIMO_LoadedTimeseries  % Stores loaded timeseries data {ts_rx, ts_ry, ts_z}
 
         % Colors
         DOF_Colors
@@ -194,7 +199,7 @@ classdef ControlTunerApp < handle
             % Re-style all axes
             allAxes = {app.SISO_MagAx, app.SISO_PhaseAx, app.SISO_TimePlotAx, ...
                        app.MIMO_BodeMagAx, app.MIMO_BodePhaseAx, app.MIMO_Disc3DAx, ...
-                       app.MIMO_TimeAx, app.MIMO_RefTrackAx};
+                       app.MIMO_TimeAx, app.MIMO_RefTrackAx, app.MIMO_PlaybackPreviewAx};
             axColor = iif(app.DarkMode, [0.4 0.4 0.42], [0.45 0.45 0.50]);
             for i = 1:length(allAxes)
                 ax = allAxes{i};
@@ -754,6 +759,80 @@ classdef ControlTunerApp < handle
             app.MIMO_RefTrackAx = uiaxes(refAxG);
             app.MIMO_RefTrackAx.Color = app.CLR_BG1;
             title(app.MIMO_RefTrackAx,'Reference Path Preview','Color',app.CLR_Gray);
+
+            % Playback Tab - for loading and playing timeseries data
+            playbackTab = uitab(app.MIMO_PlotTabs,'Title','Data Playback','BackgroundColor',app.CLR_BG0);
+            pbg = uigridlayout(playbackTab,[1 2],'ColumnWidth',{300,'1x'},'Padding',2,'ColumnSpacing',4);
+
+            % Left panel: Controls
+            pbCtrlPanel = uipanel(pbg,'BackgroundColor',app.CLR_BG1,'BorderType','none');
+            pbCtrlG = uigridlayout(pbCtrlPanel,[12 2],'ColumnWidth',{120,'1x'},...
+                'RowHeight',{30 30 30 30 30 30 30 30 30 30 30 '1x'},'Padding',[10 10 10 10],'RowSpacing',6);
+
+            % Title
+            titleLbl = matlab.ui.control.Label('Parent', pbCtrlG, 'Text', 'TIMESERIES PLAYBACK', ...
+                'FontColor', [0.5 0.5 0.55], 'FontSize', 10, 'FontWeight', 'bold');
+            titleLbl.Layout.Row = 1; titleLbl.Layout.Column = [1 2];
+
+            % Load button
+            app.MIMO_LoadDataBtn = uibutton(pbCtrlG, 'Text', 'Load Workspace Data...', ...
+                'FontSize', 11, 'ButtonPushedFcn', @(~,~) app.loadMIMOTimeseries());
+            app.MIMO_LoadDataBtn.Layout.Row = 2; app.MIMO_LoadDataBtn.Layout.Column = [1 2];
+
+            % Data info labels
+            lbl1 = matlab.ui.control.Label('Parent', pbCtrlG, 'Text', 'Rx Timeseries:', ...
+                'FontColor', app.CLR_Gray, 'FontSize', 11, 'FontWeight', 'bold');
+            lbl1.Layout.Row = 3; lbl1.Layout.Column = 1;
+            app.MIMO_RxInfoLabel = matlab.ui.control.Label('Parent', pbCtrlG, 'Text', 'Not loaded', ...
+                'FontColor', [0.6 0.6 0.6], 'FontSize', 10);
+            app.MIMO_RxInfoLabel.Layout.Row = 3; app.MIMO_RxInfoLabel.Layout.Column = 2;
+
+            lbl2 = matlab.ui.control.Label('Parent', pbCtrlG, 'Text', 'Ry Timeseries:', ...
+                'FontColor', app.CLR_Gray, 'FontSize', 11, 'FontWeight', 'bold');
+            lbl2.Layout.Row = 4; lbl2.Layout.Column = 1;
+            app.MIMO_RyInfoLabel = matlab.ui.control.Label('Parent', pbCtrlG, 'Text', 'Not loaded', ...
+                'FontColor', [0.6 0.6 0.6], 'FontSize', 10);
+            app.MIMO_RyInfoLabel.Layout.Row = 4; app.MIMO_RyInfoLabel.Layout.Column = 2;
+
+            lbl3 = matlab.ui.control.Label('Parent', pbCtrlG, 'Text', 'Z Timeseries:', ...
+                'FontColor', app.CLR_Gray, 'FontSize', 11, 'FontWeight', 'bold');
+            lbl3.Layout.Row = 5; lbl3.Layout.Column = 1;
+            app.MIMO_ZInfoLabel = matlab.ui.control.Label('Parent', pbCtrlG, 'Text', 'Not loaded', ...
+                'FontColor', [0.6 0.6 0.6], 'FontSize', 10);
+            app.MIMO_ZInfoLabel.Layout.Row = 5; app.MIMO_ZInfoLabel.Layout.Column = 2;
+
+            % Duration info
+            lbl4 = matlab.ui.control.Label('Parent', pbCtrlG, 'Text', 'Duration:', ...
+                'FontColor', app.CLR_Gray, 'FontSize', 11, 'FontWeight', 'bold');
+            lbl4.Layout.Row = 6; lbl4.Layout.Column = 1;
+            app.MIMO_DurationLabel = matlab.ui.control.Label('Parent', pbCtrlG, 'Text', '—', ...
+                'FontColor', [0.6 0.6 0.6], 'FontSize', 10);
+            app.MIMO_DurationLabel.Layout.Row = 6; app.MIMO_DurationLabel.Layout.Column = 2;
+
+            % Play button
+            app.MIMO_PlayDataBtn = uibutton(pbCtrlG, 'Text', 'Play Loaded Data', ...
+                'FontSize', 11, 'Enable', 'off', ...
+                'ButtonPushedFcn', @(~,~) app.playMIMOTimeseries());
+            app.MIMO_PlayDataBtn.Layout.Row = 8; app.MIMO_PlayDataBtn.Layout.Column = [1 2];
+
+            % Instructions
+            instrText = sprintf(['Load timeseries data from workspace:\n\n' ...
+                                'Required variables:\n' ...
+                                '  • ts_rx (timeseries) - tilt X (deg)\n' ...
+                                '  • ts_ry (timeseries) - tilt Y (deg)\n' ...
+                                '  • ts_z (timeseries) - vertical (m)\n\n' ...
+                                'All must have matching time vectors.']);
+            app.MIMO_PlaybackInstr = matlab.ui.control.Label('Parent', pbCtrlG, 'Text', instrText, ...
+                'FontColor', [0.5 0.5 0.55], 'FontSize', 9, 'WordWrap', 'on');
+            app.MIMO_PlaybackInstr.Layout.Row = 12; app.MIMO_PlaybackInstr.Layout.Column = [1 2];
+
+            % Right panel: Data preview plot
+            pbPlotPanel = uipanel(pbg,'BackgroundColor',app.CLR_BG1,'BorderType','none');
+            pbPlotG = uigridlayout(pbPlotPanel,[1 1],'Padding',2);
+            app.MIMO_PlaybackPreviewAx = uiaxes(pbPlotG);
+            app.MIMO_PlaybackPreviewAx.Color = app.CLR_BG1;
+            title(app.MIMO_PlaybackPreviewAx,'Data Preview','Color',app.CLR_Gray);
+            app.styleAxes(app.MIMO_PlaybackPreviewAx, 'Time (s)', 'Value');
         end
 
         %% ===================== SISO UPDATE =====================
@@ -1794,6 +1873,142 @@ classdef ControlTunerApp < handle
                 disp('Custom trajectory playback started.');
             catch ex
                 disp(['Playback Error: ' ex.message]);
+            end
+        end
+
+        function loadMIMOTimeseries(app)
+            % Load timeseries data from MATLAB workspace
+            % Expected variables: ts_rx, ts_ry, ts_z (all timeseries objects)
+
+            try
+                % Check if required variables exist in base workspace
+                if ~evalin('base', 'exist(''ts_rx'', ''var'')')
+                    error('Variable ''ts_rx'' not found in workspace');
+                end
+                if ~evalin('base', 'exist(''ts_ry'', ''var'')')
+                    error('Variable ''ts_ry'' not found in workspace');
+                end
+                if ~evalin('base', 'exist(''ts_z'', ''var'')')
+                    error('Variable ''ts_z'' not found in workspace');
+                end
+
+                % Load timeseries from workspace
+                ts_rx = evalin('base', 'ts_rx');
+                ts_ry = evalin('base', 'ts_ry');
+                ts_z = evalin('base', 'ts_z');
+
+                % Validate that they are timeseries objects
+                if ~isa(ts_rx, 'timeseries')
+                    error('ts_rx must be a timeseries object');
+                end
+                if ~isa(ts_ry, 'timeseries')
+                    error('ts_ry must be a timeseries object');
+                end
+                if ~isa(ts_z, 'timeseries')
+                    error('ts_z must be a timeseries object');
+                end
+
+                % Extract time and data
+                t_rx = ts_rx.Time;
+                t_ry = ts_ry.Time;
+                t_z = ts_z.Time;
+
+                % Validate time vectors match
+                if ~isequal(t_rx, t_ry) || ~isequal(t_rx, t_z)
+                    warning('Time vectors do not match exactly. Using common time base.');
+                    % Find common time range
+                    tStart = max([t_rx(1), t_ry(1), t_z(1)]);
+                    tEnd = min([t_rx(end), t_ry(end), t_z(end)]);
+
+                    % Resample to common time vector
+                    dt = min([mean(diff(t_rx)), mean(diff(t_ry)), mean(diff(t_z))]);
+                    t_common = (tStart:dt:tEnd)';
+
+                    ts_rx = resample(ts_rx, t_common);
+                    ts_ry = resample(ts_ry, t_common);
+                    ts_z = resample(ts_z, t_common);
+                end
+
+                % Store loaded timeseries
+                app.MIMO_LoadedTimeseries = {ts_rx, ts_ry, ts_z};
+
+                % Update info labels
+                app.MIMO_RxInfoLabel.Text = sprintf('%d samples', length(ts_rx.Time));
+                app.MIMO_RxInfoLabel.FontColor = app.CLR_Green;
+
+                app.MIMO_RyInfoLabel.Text = sprintf('%d samples', length(ts_ry.Time));
+                app.MIMO_RyInfoLabel.FontColor = app.CLR_Green;
+
+                app.MIMO_ZInfoLabel.Text = sprintf('%d samples', length(ts_z.Time));
+                app.MIMO_ZInfoLabel.FontColor = app.CLR_Green;
+
+                duration = ts_rx.Time(end) - ts_rx.Time(1);
+                app.MIMO_DurationLabel.Text = sprintf('%.2f s', duration);
+                app.MIMO_DurationLabel.FontColor = app.CLR_Gray;
+
+                % Enable play button
+                app.MIMO_PlayDataBtn.Enable = 'on';
+
+                % Plot preview
+                ax = app.MIMO_PlaybackPreviewAx;
+                cla(ax); hold(ax, 'on');
+                plot(ax, ts_rx.Time, ts_rx.Data, 'Color', app.DOF_Colors{2}, 'LineWidth', 1.5, 'DisplayName', 'Rx');
+                plot(ax, ts_ry.Time, ts_ry.Data, 'Color', app.DOF_Colors{3}, 'LineWidth', 1.5, 'DisplayName', 'Ry');
+                plot(ax, ts_z.Time, ts_z.Data*10, 'Color', app.DOF_Colors{1}, 'LineWidth', 1.5, 'DisplayName', 'Z (×10)');
+                legend(ax, 'Location', 'best');
+                xlabel(ax, 'Time (s)', 'Color', app.CLR_Gray);
+                ylabel(ax, 'Value', 'Color', app.CLR_Gray);
+                title(ax, 'Loaded Timeseries Data', 'Color', app.CLR_Gray);
+                grid(ax, 'on');
+                hold(ax, 'off');
+
+                disp('✓ Timeseries data loaded successfully');
+                disp(['  Duration: ' num2str(duration) ' seconds']);
+                disp(['  Samples: ' num2str(length(ts_rx.Time))]);
+
+            catch ex
+                % Show error
+                app.MIMO_RxInfoLabel.Text = 'Error';
+                app.MIMO_RxInfoLabel.FontColor = app.CLR_Red;
+                app.MIMO_RyInfoLabel.Text = 'Error';
+                app.MIMO_RyInfoLabel.FontColor = app.CLR_Red;
+                app.MIMO_ZInfoLabel.Text = 'Error';
+                app.MIMO_ZInfoLabel.FontColor = app.CLR_Red;
+                app.MIMO_PlayDataBtn.Enable = 'off';
+
+                errordlg(['Failed to load timeseries data: ' ex.message], 'Load Error');
+                disp(['✗ Load Error: ' ex.message]);
+            end
+        end
+
+        function playMIMOTimeseries(app)
+            % Play back the loaded timeseries data
+
+            if isempty(app.MIMO_LoadedTimeseries)
+                errordlg('No timeseries data loaded. Click "Load Workspace Data" first.', 'No Data');
+                return;
+            end
+
+            try
+                % Extract timeseries data
+                ts_rx = app.MIMO_LoadedTimeseries{1};
+                ts_ry = app.MIMO_LoadedTimeseries{2};
+                ts_z = app.MIMO_LoadedTimeseries{3};
+
+                % Convert to arrays
+                t = ts_rx.Time;
+                rx = ts_rx.Data;
+                ry = ts_ry.Data;
+                z = ts_z.Data;
+
+                % Use the existing playback function
+                app.playbackMIMOTrajectory(t, rx, ry, z);
+
+                disp('✓ Playing loaded timeseries data');
+
+            catch ex
+                errordlg(['Playback failed: ' ex.message], 'Playback Error');
+                disp(['✗ Playback Error: ' ex.message]);
             end
         end
 
