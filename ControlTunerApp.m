@@ -437,6 +437,8 @@ classdef ControlTunerApp < handle
             app.SISO_PhaseAx = uiaxes(bg);
             app.styleAxes(app.SISO_MagAx, 'Frequency (Hz)', 'Magnitude (dB)');
             app.styleAxes(app.SISO_PhaseAx, 'Frequency (Hz)', 'Phase (deg)');
+            % Link x-axes so zooming/panning one affects both
+            linkaxes([app.SISO_MagAx, app.SISO_PhaseAx], 'x');
 
             % Simulator Tab
             simTabPlot = uitab(app.SISO_PlotTabs,'Title','Simulator','BackgroundColor',app.CLR_BG0);
@@ -694,6 +696,8 @@ classdef ControlTunerApp < handle
             app.MIMO_BodePhaseAx = uiaxes(bg);
             app.styleAxes(app.MIMO_BodeMagAx, 'Frequency (Hz)', 'Magnitude (dB)');
             app.styleAxes(app.MIMO_BodePhaseAx, 'Frequency (Hz)', 'Phase (deg)');
+            % Link x-axes so zooming/panning one affects both
+            linkaxes([app.MIMO_BodeMagAx, app.MIMO_BodePhaseAx], 'x');
 
             % 3D View Tab
             disc3DTab = uitab(app.MIMO_PlotTabs,'Title','3D View','BackgroundColor',app.CLR_BG0);
