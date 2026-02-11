@@ -66,7 +66,7 @@ classdef ControlTunerApp < handle
         MIMO_PlotTabs; MIMO_BodeMagAx; MIMO_BodePhaseAx; MIMO_ZoomFitBtn
         MIMO_Disc3DAx; MIMO_TimeAx; MIMO_MetricsLabel
         % 3D graphics handles
-        MIMO_DiscObj; MIMO_SpringObjs; MIMO_BaseObj; MIMO_CoordAxes
+        MIMO_DiscObj; MIMO_SpringObjs; MIMO_BaseObj; MIMO_CoordAxes; MIMO_PosText
         % Animation data (3 channels)
         MIMO_AnimData
         % Animation controls
@@ -1627,6 +1627,12 @@ classdef ControlTunerApp < handle
             app.MIMO_CoordAxes{3} = quiver3(ax, 0, 0, 0, 0, 0, axisLength, ...
                 'Color', [0.2 0.2 0.8], 'LineWidth', 2.5, 'MaxHeadSize', 0.5);
 
+            % Position display text
+            app.MIMO_PosText = text(ax, -0.8, -0.8, 1.3, '', ...
+                'FontSize', 10, 'FontName', 'Courier', 'Color', app.CLR_Gray, ...
+                'BackgroundColor', [app.CLR_BG1 0.8], 'EdgeColor', app.CLR_Grid, ...
+                'Margin', 4, 'HorizontalAlignment', 'left', 'VerticalAlignment', 'top');
+
             hold(ax,'off');
         end
 
@@ -1790,6 +1796,14 @@ classdef ControlTunerApp < handle
                     set(app.MIMO_CoordAxes{3}, 'XData', 0, 'YData', 0, 'ZData', z, ...
                         'UData', zAxisRot(1), 'VData', zAxisRot(2), 'WData', zAxisRot(3));
                 end
+            end
+
+            % Update position text display
+            if ~isempty(app.MIMO_PosText) && isvalid(app.MIMO_PosText)
+                rxDeg = rx * 180/pi;  % Convert to degrees
+                ryDeg = ry * 180/pi;  % Convert to degrees
+                posStr = sprintf('Rx: %+7.2f°\nRy: %+7.2f°\nZ:  %+7.4f m', rxDeg, ryDeg, z);
+                set(app.MIMO_PosText, 'String', posStr);
             end
         end
 
