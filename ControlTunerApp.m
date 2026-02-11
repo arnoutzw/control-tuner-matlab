@@ -82,6 +82,9 @@ classdef ControlTunerApp < handle
         MIMO_PlaybackInstr
         MIMO_LoadedTimeseries  % Stores loaded timeseries data {ts_rx, ts_ry, ts_z}
 
+        % Reference tracking
+        MIMO_SpiralZPerRot  % Z change per rotation for spiral path (meters)
+
         % Colors
         DOF_Colors
         CLR_Amber; CLR_Blue; CLR_Green; CLR_Red; CLR_Gray
@@ -744,12 +747,25 @@ classdef ControlTunerApp < handle
             lbl3.Layout.Row=4; lbl3.Layout.Column=1;
             app.MIMO_PathFreq = uieditfield(refG,'numeric','Value',0.1,'FontSize',11);
             app.MIMO_PathFreq.Layout.Row=4; app.MIMO_PathFreq.Layout.Column=2;
+            app.MIMO_PathFreq.ValueChangedFcn = @(~,~) app.updatePathDuration();
 
             lbl4 = matlab.ui.control.Label('Parent', refG, 'Text', 'Duration (s)', ...
                 'FontColor', app.CLR_Gray, 'FontSize', 11);
             lbl4.Layout.Row=5; lbl4.Layout.Column=1;
-            app.MIMO_PathDuration = uieditfield(refG,'numeric','Value',10,'FontSize',11);
+            app.MIMO_PathDuration = uieditfield(refG,'numeric','Value',100,'FontSize',11,...
+                'Editable','off');  % Read-only, calculated from 10 cycles
             app.MIMO_PathDuration.Layout.Row=5; app.MIMO_PathDuration.Layout.Column=2;
+
+            lbl5 = matlab.ui.control.Label('Parent', refG, 'Text', 'Z/Rotation (m)', ...
+                'FontColor', app.CLR_Gray, 'FontSize', 11);
+            lbl5.Layout.Row=6; lbl5.Layout.Column=1;
+            app.MIMO_SpiralZPerRot = uieditfield(refG,'numeric','Value',0.05,'FontSize',11);
+            app.MIMO_SpiralZPerRot.Layout.Row=6; app.MIMO_SpiralZPerRot.Layout.Column=2;
+            app.MIMO_SpiralZPerRot.Visible = 'off';  % Only visible for Spiral Up
+            lbl5.Visible = 'off';
+            app.MIMO_SpiralZPerRot.Tag = 'spiralZ';  % Tag for easy access
+            lbl5.Tag = 'spiralZLabel';
+            app.MIMO_SpiralZPerRot.ValueChangedFcn = @(~,~) app.updateMIMOPathDescription();
 
             app.MIMO_ExecutePathBtn = uibutton(refG,'Text','Execute Path',...
                 'FontSize',12,'FontWeight','bold',...
@@ -1706,6 +1722,18 @@ classdef ControlTunerApp < handle
             angle = app.MIMO_PathAngle.Value;
             freq = app.MIMO_PathFreq.Value;
 
+            % Show/hide spiral Z parameter based on path type
+            isSpiral = strcmp(pathType, 'Spiral Up');
+            if ~isempty(app.MIMO_SpiralZPerRot) && isvalid(app.MIMO_SpiralZPerRot)
+                app.MIMO_SpiralZPerRot.Visible = tf2onoff(isSpiral);
+                % Find and toggle label visibility
+                parent = app.MIMO_SpiralZPerRot.Parent;
+                lbls = findall(parent, 'Tag', 'spiralZLabel');
+                if ~isempty(lbls)
+                    lbls(1).Visible = tf2onoff(isSpiral);
+                end
+            end
+
             switch pathType
                 case 'Circular Tilt'
                     desc = sprintf(['Maintains a constant %.1f° tilt while rotating\n' ...
@@ -1721,11 +1749,15 @@ classdef ControlTunerApp < handle
                                    'Z(t) = 0'], ...
                                    angle, angle, angle);
                 case 'Spiral Up'
+                    zPerRot = 0.05;  % Default
+                    if ~isempty(app.MIMO_SpiralZPerRot) && isvalid(app.MIMO_SpiralZPerRot)
+                        zPerRot = app.MIMO_SpiralZPerRot.Value;
+                    end
                     desc = sprintf(['Spirals upward while tilting %.1f° at %.2f Hz.\n\n' ...
                                    'Rx(t) = %.1f·cos(2πft)\n' ...
                                    'Ry(t) = %.1f·sin(2πft)\n' ...
-                                   'Z(t) = 0.05·t'], ...
-                                   angle, freq, angle, angle);
+                                   'Z(t) = %.3f·f·t  (%.3f m/rotation)'], ...
+                                   angle, freq, angle, angle, zPerRot*freq, zPerRot);
                 case 'Cone Trace'
                     desc = sprintf(['Traces a cone with %.1f° tilt at %.2f Hz,\n' ...
                                    'oscillating vertically.\n\n' ...
@@ -1740,6 +1772,27 @@ classdef ControlTunerApp < handle
             app.MIMO_PathDesc.Text = desc;
         end
 
+        function updatePathDuration(app)
+            % Update duration field based on frequency (10 cycles)
+            if isempty(app.MIMO_PathFreq) || ~isvalid(app.MIMO_PathFreq)
+                return;
+            end
+            if isempty(app.MIMO_PathDuration) || ~isvalid(app.MIMO_PathDuration)
+                return;
+            end
+
+            freq = app.MIMO_PathFreq.Value;
+            if freq <= 0
+                freq = 0.1;  % Prevent division by zero
+            end
+
+            nCycles = 10;  % Always 10 complete cycles
+            period = 1 / freq;
+            duration = nCycles * period;
+
+            app.MIMO_PathDuration.Value = duration;
+        end
+
         function executeMIMOPath(app)
             % Execute the selected reference tracking path
             try
@@ -1747,23 +1800,18 @@ classdef ControlTunerApp < handle
                 pathType = app.MIMO_PathType.Value;
                 angle = app.MIMO_PathAngle.Value;  % degrees
                 freq = app.MIMO_PathFreq.Value;     % Hz
-                duration = app.MIMO_PathDuration.Value;  % seconds
 
-                % Adjust duration to complete full cycles (always end where started)
+                % ALWAYS use 10 full circles for duration calculation
+                nCycles = 10;
                 period = 1 / freq;  % Period of one cycle
-                nCycles = max(1, round(duration / period));  % At least 1 full cycle
-                duration = nCycles * period;  % Exact duration for complete cycles
+                duration = nCycles * period;  % Exact duration for 10 complete cycles
 
                 % Generate time vector
                 dt = 0.01;  % 10ms timestep
                 t = 0:dt:duration;
 
-                % Info message about adjusted duration
-                if nCycles == 1
-                    disp(sprintf('Executing %d complete cycle (%.2f seconds)', nCycles, duration));
-                else
-                    disp(sprintf('Executing %d complete cycles (%.2f seconds)', nCycles, duration));
-                end
+                % Info message
+                disp(sprintf('Executing %d complete cycles (%.2f seconds)', nCycles, duration));
 
                 % Generate reference trajectories based on path type
                 switch pathType
@@ -1780,10 +1828,20 @@ classdef ControlTunerApp < handle
                         zRef = zeros(size(t));
 
                     case 'Spiral Up'
-                        % Spiral upward
+                        % Spiral upward with configurable Z change per rotation
                         rxRef = angle * cos(2*pi*freq*t);
                         ryRef = angle * sin(2*pi*freq*t);
-                        zRef = 0.05 * t;  % Rise at 5cm/s
+
+                        % Get Z change per rotation (default 0.05m if not set)
+                        zPerRot = 0.05;
+                        if ~isempty(app.MIMO_SpiralZPerRot) && isvalid(app.MIMO_SpiralZPerRot)
+                            zPerRot = app.MIMO_SpiralZPerRot.Value;
+                        end
+
+                        % Z increases linearly: Z(t) = (zPerRot * freq) * t
+                        % At time t, number of rotations = freq * t
+                        % So Z = zPerRot * (freq * t) = zPerRot * freq * t
+                        zRef = zPerRot * freq * t;  % meters
 
                     case 'Cone Trace'
                         % Cone with vertical oscillation
