@@ -481,7 +481,7 @@ classdef ControlTunerApp < handle
                     app.AnimData = [];
                     cla(app.SISO_MSD_Ax);
                     title(app.SISO_MSD_Ax, 'Select Mass-Spring-Damper model', ...
-                        'Color', app.CLR_Gray, 'FontSize', 11);
+                        'Color', [0.15 0.15 0.15], 'FontSize', 11);
                 end
             catch ex
                 disp(['SISO Update Error: ' ex.message]);
@@ -501,7 +501,7 @@ classdef ControlTunerApp < handle
             end
             hold(ax1,'off');
             ax1.XScale = 'log'; xlim(ax1, [fMin fMax]);
-            title(ax1, '|L(j\omega)| (dB)', 'Color', app.CLR_Gray);
+            title(ax1, '|L(j\omega)| (dB)', 'Color', [0.15 0.15 0.15]);
 
             cla(ax2); hold(ax2,'on');
             plot(ax2, [fMin fMax], [-180 -180], '--', 'Color', [0.3 0.3 0.3], 'LineWidth', 0.5);
@@ -512,7 +512,7 @@ classdef ControlTunerApp < handle
             end
             hold(ax2,'off');
             ax2.XScale = 'log'; xlim(ax2, [fMin fMax]);
-            title(ax2, '\angle L(j\omega) (deg)', 'Color', app.CLR_Gray);
+            title(ax2, '\angle L(j\omega) (deg)', 'Color', [0.15 0.15 0.15]);
         end
 
         function plotSISOSimulator(app, t, y, u, loopLabel, unstable)
@@ -521,11 +521,11 @@ classdef ControlTunerApp < handle
             plot(ax, t, u, '--', 'Color', app.CLR_Blue, 'LineWidth', 1.5);
             plot(ax, t, y, '-', 'Color', app.CLR_Amber, 'LineWidth', 2);
             hold(ax,'off');
-            legend(ax, {'Input','Output'}, 'TextColor', app.CLR_Gray, ...
-                'Color', app.CLR_BG2, 'EdgeColor', app.CLR_Grid, 'FontSize', 9);
+            legend(ax, {'Input','Output'}, 'TextColor', [0.15 0.15 0.15], ...
+                'Color', [1 1 1], 'EdgeColor', [0.8 0.8 0.8], 'FontSize', 9);
             ttl = [loopLabel ' Response'];
             if unstable, ttl = [ttl ' (UNSTABLE)']; end
-            title(ax, ttl, 'Color', app.CLR_Gray);
+            title(ax, ttl, 'Color', [0.15 0.15 0.15]);
         end
 
         function updateSISOMetrics(app, bm, ~, ~)
@@ -615,7 +615,7 @@ classdef ControlTunerApp < handle
             hold(ax,'off');
             xlim(ax, [-5 4]); ylim(ax, [-1.2 1.8]);
             ax.XTick = []; ax.YTick = [];
-            title(ax, 'Mass-Spring-Damper', 'Color', app.CLR_Gray, 'FontSize', 11);
+            title(ax, 'Mass-Spring-Damper', 'Color', [0.15 0.15 0.15], 'FontSize', 11);
 
             % Start animation
             app.restartAnim();
@@ -761,9 +761,9 @@ classdef ControlTunerApp < handle
                         legs{end+1} = sprintf('Ch %d', ch);
                     end
                     hold(ax,'off');
-                    legend(ax, legs, 'TextColor', app.CLR_Gray, 'Color', app.CLR_BG2, ...
-                        'EdgeColor', app.CLR_Grid, 'FontSize', 9);
-                    title(ax, 'Step Response', 'Color', app.CLR_Gray);
+                    legend(ax, legs, 'TextColor', [0.15 0.15 0.15], 'Color', [1 1 1], ...
+                        'EdgeColor', [0.8 0.8 0.8], 'FontSize', 9);
+                    title(ax, 'Step Response', 'Color', [0.15 0.15 0.15]);
                 end
 
                 % Impulse plot
@@ -777,9 +777,9 @@ classdef ControlTunerApp < handle
                         legs{end+1} = sprintf('Ch %d', ch);
                     end
                     hold(ax,'off');
-                    legend(ax, legs, 'TextColor', app.CLR_Gray, 'Color', app.CLR_BG2, ...
-                        'EdgeColor', app.CLR_Grid, 'FontSize', 9);
-                    title(ax, 'Impulse Response', 'Color', app.CLR_Gray);
+                    legend(ax, legs, 'TextColor', [0.15 0.15 0.15], 'Color', [1 1 1], ...
+                        'EdgeColor', [0.8 0.8 0.8], 'FontSize', 9);
+                    title(ax, 'Impulse Response', 'Color', [0.15 0.15 0.15]);
                 end
 
                 % Bode plots
@@ -794,9 +794,9 @@ classdef ControlTunerApp < handle
                     end
                     hold(ax1,'off');
                     ax1.XScale = 'log'; xlim(ax1, [fMin fMax]);
-                    legend(ax1, legs, 'TextColor', app.CLR_Gray, 'Color', app.CLR_BG2, ...
-                        'EdgeColor', app.CLR_Grid, 'FontSize', 9);
-                    title(ax1, 'Magnitude (dB)', 'Color', app.CLR_Gray);
+                    legend(ax1, legs, 'TextColor', [0.15 0.15 0.15], 'Color', [1 1 1], ...
+                        'EdgeColor', [0.8 0.8 0.8], 'FontSize', 9);
+                    title(ax1, 'Magnitude (dB)', 'Color', [0.15 0.15 0.15]);
 
                     cla(ax2); hold(ax2,'on');
                     plot(ax2, [fMin fMax], [-180 -180], '--', 'Color', [0.3 0.3 0.3], 'LineWidth', 0.5);
@@ -805,7 +805,7 @@ classdef ControlTunerApp < handle
                     end
                     hold(ax2,'off');
                     ax2.XScale = 'log'; xlim(ax2, [fMin fMax]);
-                    title(ax2, 'Phase (deg)', 'Color', app.CLR_Gray);
+                    title(ax2, 'Phase (deg)', 'Color', [0.15 0.15 0.15]);
                 end
 
                 % Simulator
@@ -820,9 +820,9 @@ classdef ControlTunerApp < handle
                         legs{end+1} = sprintf('y%d(t)', ch);
                     end
                     hold(ax,'off');
-                    legend(ax, legs, 'TextColor', app.CLR_Gray, 'Color', app.CLR_BG2, ...
-                        'EdgeColor', app.CLR_Grid, 'FontSize', 9);
-                    title(ax, 'Simulator', 'Color', app.CLR_Gray);
+                    legend(ax, legs, 'TextColor', [0.15 0.15 0.15], 'Color', [1 1 1], ...
+                        'EdgeColor', [0.8 0.8 0.8], 'FontSize', 9);
+                    title(ax, 'Simulator', 'Color', [0.15 0.15 0.15]);
                 end
 
                 % Metrics
@@ -1313,20 +1313,21 @@ classdef ControlTunerApp < handle
         end
 
         function styleAxes(app, ax, xlab, ylab)
-            ax.Color = app.CLR_BG1;
-            ax.XColor = [0.4 0.4 0.42];
-            ax.YColor = [0.4 0.4 0.42];
-            ax.GridColor = app.CLR_Grid;
+            ax.Color = [1 1 1];
+            ax.XColor = [0.15 0.15 0.15];
+            ax.YColor = [0.15 0.15 0.15];
+            ax.GridColor = [0.15 0.15 0.15];
+            ax.GridAlpha = 0.15;
             ax.XGrid = 'on'; ax.YGrid = 'on';
             ax.Box = 'on';
-            xlabel(ax, xlab, 'Color', app.CLR_Gray);
-            ylabel(ax, ylab, 'Color', app.CLR_Gray);
+            xlabel(ax, xlab, 'Color', [0.15 0.15 0.15]);
+            ylabel(ax, ylab, 'Color', [0.15 0.15 0.15]);
             ax.FontSize = 10;
-            ax.FontName = 'Courier New';
+            ax.FontName = 'Helvetica';
         end
 
         function styleMSDAx(app, ax)
-            ax.Color = app.CLR_BG1;
+            ax.Color = [1 1 1];
             ax.XColor = 'none';
             ax.YColor = 'none';
             ax.Box = 'off';
