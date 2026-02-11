@@ -1,0 +1,6 @@
+To run it in MATLAB, simply type app = ControlTunerApp(); in the Command Window. It requires MATLAB R2020b or newer but no additional toolboxes.
+Here's what's included:
+SISO mode — Plant models (Generic 1st/2nd order, Mass-Spring-Damper, RL, RLC), PID controller with Kp/fi/fd/Tf and enable toggle, 5 configurable filters (LP/HP/BP/Notch/Lead-Lag), Bode plots with GM/PM/crossover metrics, time-domain simulator with 5 signal types (Step/Ramp/Sine/Square/Sawtooth), open/closed loop modes, and an animated 2D mass-spring-damper visualization with play/pause/restart/speed controls.
+MIMO mode — State-space matrices (A/B/C/D) via editable tables, dimension selectors (n/m/p), 3 preset examples, per-DoF PID controllers that dynamically rebuild, excitation channel selection, and all 4 plot tabs (Step, Impulse, Bode, Simulator) with per-channel color coding.
+Math engine — All computation is from scratch (no Control System Toolbox needed): polynomial algebra, complex frequency response, tf-to-state-space conversion, RK4 integration, Bode stability metrics, and MIMO algebraic loop handling.
+The only visual difference is that the MSD visualization uses MATLAB's 2D plotting rather than Three.js 3D rendering — all the dynamic animation behavior is preserved.
