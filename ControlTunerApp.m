@@ -335,7 +335,7 @@ classdef ControlTunerApp < handle
                 'RowHeight',repmat({25},1,20),'Padding',[6 6 6 6],'RowSpacing',3);
             app.addSectionLabel(sg, 1, 'SIMULATION SETTINGS');
             app.SISO_Tend = app.addNumField(sg, 2, 'T_end (s)', 10);
-            app.SISO_Ts = app.addNumField(sg, 3, 'Sample Time (s)', 0.01);
+            app.SISO_Ts = app.addNumField(sg, 3, 'Sample Time (s)', 0.00025);
             app.addSectionLabel(sg, 5, 'TIME SIMULATOR');
             app.SISO_LoopMode = app.addDropdown(sg, 7, 'Mode', {'Open Loop','Closed Loop'}, 'Open Loop');
             app.SISO_LblSigType = uilabel(sg,'Text','Force','FontColor',app.CLR_Gray,'FontSize',11);
@@ -531,7 +531,7 @@ classdef ControlTunerApp < handle
             lbl = matlab.ui.control.Label('Parent', sg, 'Text', 'Sample Time (s)', ...
                 'FontColor', app.CLR_Gray, 'FontSize', 11);
             lbl.Layout.Row=3; lbl.Layout.Column=1;
-            app.MIMO_Ts = uieditfield(sg,'numeric','Value',0.01,'FontSize',11,...
+            app.MIMO_Ts = uieditfield(sg,'numeric','Value',0.00025,'FontSize',11,...
                 'ValueChangedFcn',@(~,~) app.updateMIMO(),...
                 'Limits',[1e-6 1]);  % Reasonable limits: 1μs to 1s
             app.MIMO_Ts.Layout.Row=3; app.MIMO_Ts.Layout.Column=2;
