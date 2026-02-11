@@ -543,6 +543,12 @@ classdef ControlTunerApp < handle
                 [app.MIMO_SigDelayRow{ch}, app.MIMO_SigDelay{ch}] = app.addToggleRowMIMO(sg, rowBase+4, 'Delay (s)', 0, ch);
                 [app.MIMO_SigDutyRow{ch}, app.MIMO_SigDuty{ch}] = app.addToggleRowMIMO(sg, rowBase+5, 'Duty (%)', 50, ch);
                 app.MIMO_SigOff{ch} = app.addNumFieldMIMO(sg, rowBase+6, 'Offset', 0, ch);
+
+                % Hide duty row initially (only show for Square wave)
+                app.MIMO_SigDutyRow{ch}.Visible = 'off';
+
+                % Add callback to show/hide duty based on signal type
+                app.MIMO_SigType{ch}.ValueChangedFcn = @(src,~) app.onMIMOSignalTypeChanged(ch, src.Value);
             end
 
             % === Tab: Plant ===
@@ -2127,6 +2133,31 @@ classdef ControlTunerApp < handle
                 end
             end
             app.updateSISO();
+        end
+
+        function onMIMOSignalTypeChanged(app, ch, sigType)
+            % Show/hide duty cycle row based on signal type
+            % Duty is only relevant for Square waves
+
+            % Check if UI components exist
+            if isempty(app.MIMO_SigDutyRow) || length(app.MIMO_SigDutyRow) < ch
+                return;
+            end
+            if isempty(app.MIMO_SigDutyRow{ch}) || ~isvalid(app.MIMO_SigDutyRow{ch})
+                return;
+            end
+
+            % Show duty row only for Square wave
+            isSquare = strcmp(sigType, 'Square');
+            app.MIMO_SigDutyRow{ch}.Visible = tf2onoff(isSquare);
+
+            % Also hide/show the edit field
+            if ~isempty(app.MIMO_SigDuty{ch}) && isvalid(app.MIMO_SigDuty{ch})
+                app.MIMO_SigDuty{ch}.Visible = tf2onoff(isSquare);
+            end
+
+            % Update the simulation
+            app.updateMIMO();
         end
 
         function onFilterTypeChanged(app, idx)
