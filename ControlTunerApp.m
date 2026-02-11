@@ -1221,7 +1221,7 @@ classdef ControlTunerApp < handle
 
             % Magnitude plot
             cla(ax1); hold(ax1,'on');
-            plot(ax1, [fMin fMax], [0 0], '--', 'Color', refClr, 'LineWidth', 0.5);
+            plot(ax1, [fMin fMax], [0 0], '--', 'Color', refClr, 'LineWidth', 0.5, 'HandleVisibility', 'off');
             for ch = 1:3
                 plot(ax1, fHz, mag{ch}, '-', 'Color', app.DOF_Colors{ch}, 'LineWidth', 2);
             end
@@ -1233,7 +1233,7 @@ classdef ControlTunerApp < handle
 
             % Phase plot
             cla(ax2); hold(ax2,'on');
-            plot(ax2, [fMin fMax], [-180 -180], '--', 'Color', refClr, 'LineWidth', 0.5);
+            plot(ax2, [fMin fMax], [-180 -180], '--', 'Color', refClr, 'LineWidth', 0.5, 'HandleVisibility', 'off');
             for ch = 1:3
                 plot(ax2, fHz, phase{ch}, '-', 'Color', app.DOF_Colors{ch}, 'LineWidth', 2);
             end
