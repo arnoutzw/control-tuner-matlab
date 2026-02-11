@@ -74,6 +74,7 @@ classdef ControlTunerApp < handle
         MIMO_MagnificationField  % Magnification factor for visualization
         % Reference tracking
         MIMO_PathType; MIMO_PathAngle; MIMO_PathFreq; MIMO_PathDuration
+        MIMO_SpiralZRate; MIMO_SpiralZRateLabel  % Z rise rate for Spiral Up (m/s)
         MIMO_ExecutePathBtn; MIMO_PathDesc; MIMO_RefTrackAx
         MIMO_RefPath  % Stores reference trajectory data
         % Data playback
@@ -761,6 +762,13 @@ classdef ControlTunerApp < handle
             lbl4.Layout.Row=5; lbl4.Layout.Column=1;
             app.MIMO_PathDuration = uieditfield(refG,'numeric','Value',10,'FontSize',11);
             app.MIMO_PathDuration.Layout.Row=5; app.MIMO_PathDuration.Layout.Column=2;
+
+            app.MIMO_SpiralZRateLabel = matlab.ui.control.Label('Parent', refG, 'Text', 'Z Rate (m/s)', ...
+                'FontColor', app.CLR_Gray, 'FontSize', 11, 'Visible', 'off');
+            app.MIMO_SpiralZRateLabel.Layout.Row=6; app.MIMO_SpiralZRateLabel.Layout.Column=1;
+            app.MIMO_SpiralZRate = uieditfield(refG,'numeric','Value',0.05,'FontSize',11, 'Visible', 'off', ...
+                'ValueChangedFcn', @(~,~) app.updateMIMOPathDescription());
+            app.MIMO_SpiralZRate.Layout.Row=6; app.MIMO_SpiralZRate.Layout.Column=2;
 
             app.MIMO_ExecutePathBtn = uibutton(refG,'Text','Execute Path',...
                 'FontSize',12,'FontWeight','bold',...
@@ -1817,6 +1825,15 @@ classdef ControlTunerApp < handle
             angle = app.MIMO_PathAngle.Value;
             freq = app.MIMO_PathFreq.Value;
 
+            % Show/hide spiral Z rate field based on path type
+            isSpiral = strcmp(pathType, 'Spiral Up');
+            if ~isempty(app.MIMO_SpiralZRate) && isvalid(app.MIMO_SpiralZRate)
+                app.MIMO_SpiralZRate.Visible = tf2onoff(isSpiral);
+            end
+            if ~isempty(app.MIMO_SpiralZRateLabel) && isvalid(app.MIMO_SpiralZRateLabel)
+                app.MIMO_SpiralZRateLabel.Visible = tf2onoff(isSpiral);
+            end
+
             switch pathType
                 case 'Circular Tilt'
                     desc = sprintf(['Maintains a constant %.1f° tilt while rotating\n' ...
@@ -1832,11 +1849,15 @@ classdef ControlTunerApp < handle
                                    'Z(t) = 0'], ...
                                    angle, angle, angle);
                 case 'Spiral Up'
+                    zRate = 0.05;  % Default
+                    if ~isempty(app.MIMO_SpiralZRate) && isvalid(app.MIMO_SpiralZRate)
+                        zRate = app.MIMO_SpiralZRate.Value;
+                    end
                     desc = sprintf(['Spirals upward while tilting %.1f° at %.2f Hz.\n\n' ...
                                    'Rx(t) = %.1f·cos(2πft)\n' ...
                                    'Ry(t) = %.1f·sin(2πft)\n' ...
-                                   'Z(t) = 0.05·t'], ...
-                                   angle, freq, angle, angle);
+                                   'Z(t) = %.3f·t'], ...
+                                   angle, freq, angle, angle, zRate);
                 case 'Cone Trace'
                     desc = sprintf(['Traces a cone with %.1f° tilt at %.2f Hz,\n' ...
                                    'oscillating vertically.\n\n' ...
@@ -1882,7 +1903,13 @@ classdef ControlTunerApp < handle
                         % Spiral upward
                         rxRef = angle * cos(2*pi*freq*t);
                         ryRef = angle * sin(2*pi*freq*t);
-                        zRef = 0.05 * t;  % Rise at 5cm/s
+
+                        % Get Z rise rate (default 0.05 m/s if not set)
+                        zRate = 0.05;
+                        if ~isempty(app.MIMO_SpiralZRate) && isvalid(app.MIMO_SpiralZRate)
+                            zRate = app.MIMO_SpiralZRate.Value;
+                        end
+                        zRef = zRate * t;  % Linear vertical rise
 
                     case 'Cone Trace'
                         % Cone with vertical oscillation
