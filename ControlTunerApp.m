@@ -381,7 +381,7 @@ classdef ControlTunerApp < handle
             app.SISO_Kp = app.addNumField(pg, 17, 'Kp', 1);
             app.SISO_fi = app.addNumField(pg, 18, 'fi (Hz)', 0.08);
             app.SISO_fd = app.addNumField(pg, 19, 'fd (Hz)', 0.8);
-            app.SISO_Tf = app.addNumField(pg, 20, 'Tf (s)', 0.01);
+            % Tf hidden - fixed at 0.01 s
 
             % Tab: Filters
             fTab = uitab(app.SISO_SidebarTabs,'Title','Filters','BackgroundColor',app.CLR_BG1);
@@ -655,7 +655,7 @@ classdef ControlTunerApp < handle
                 app.MIMO_Kp{ch} = app.addNumFieldMIMO(pidG, rowBase+2, 'Kp', 10, ch);
                 app.MIMO_fi{ch} = app.addNumFieldMIMO(pidG, rowBase+3, 'fi (Hz)', 0.08, ch);
                 app.MIMO_fd{ch} = app.addNumFieldMIMO(pidG, rowBase+4, 'fd (Hz)', 0.8, ch);
-                app.MIMO_Tf{ch} = app.addNumFieldMIMO(pidG, rowBase+5, 'Tf (s)', 0.01, ch);
+                % Tf hidden - fixed at 0.01 s
             end
 
             % --- Plot Area ---
@@ -1143,7 +1143,7 @@ classdef ControlTunerApp < handle
             Kp = app.MIMO_Kp{ch}.Value;
             fi = app.MIMO_fi{ch}.Value;
             fd = app.MIMO_fd{ch}.Value;
-            Tf = max(app.MIMO_Tf{ch}.Value, 1e-6);
+            Tf = 0.01;  % Fixed derivative filter time constant
             wi = 2*pi*fi; wd = 2*pi*fd;
             Ki = Kp * wi;
             Kd = 0; if wd > 1e-15, Kd = Kp / wd; end
@@ -2351,7 +2351,7 @@ classdef ControlTunerApp < handle
             Kp = app.SISO_Kp.Value;
             fi = app.SISO_fi.Value;
             fd = app.SISO_fd.Value;
-            Tf = max(app.SISO_Tf.Value, 1e-6);
+            Tf = 0.01;  % Fixed derivative filter time constant
             wi = 2*pi*fi; wd = 2*pi*fd;
             Ki = Kp * wi;
             Kd = 0; if wd > 1e-15, Kd = Kp / wd; end
