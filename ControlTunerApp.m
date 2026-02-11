@@ -455,6 +455,34 @@ classdef ControlTunerApp < handle
                 'FontSize',11,'FontName','Courier New');
         end
 
+        %% ---------- MIMO Helper Functions ----------
+        function ef = addNumFieldMIMO(app, grid, row, label, val, ~)
+            lbl = matlab.ui.control.Label('Parent', grid, 'Text', label, ...
+                'FontColor', app.CLR_Gray, 'FontSize', 11);
+            lbl.Layout.Row = row; lbl.Layout.Column = 1;
+            ef = uieditfield(grid,'numeric','Value',val,'FontSize',11,...
+                'ValueChangedFcn',@(~,~) app.updateMIMO());
+            ef.Layout.Row = row; ef.Layout.Column = 2;
+        end
+
+        function dd = addDropdownMIMO(app, grid, row, label, items, val, ~)
+            lbl = matlab.ui.control.Label('Parent', grid, 'Text', label, ...
+                'FontColor', app.CLR_Gray, 'FontSize', 11);
+            lbl.Layout.Row = row; lbl.Layout.Column = 1;
+            dd = uidropdown(grid,'Items',items,'Value',val,'FontSize',11,...
+                'ValueChangedFcn',@(~,~) app.updateMIMO());
+            dd.Layout.Row = row; dd.Layout.Column = 2;
+        end
+
+        function [lbl, ef] = addToggleRowMIMO(app, grid, row, label, val, ~)
+            lbl = matlab.ui.control.Label('Parent', grid, 'Text', label, ...
+                'FontColor', app.CLR_Gray, 'FontSize', 11);
+            lbl.Layout.Row = row; lbl.Layout.Column = 1;
+            ef = uieditfield(grid,'numeric','Value',val,'FontSize',11,...
+                'ValueChangedFcn',@(~,~) app.updateMIMO());
+            ef.Layout.Row = row; ef.Layout.Column = 2;
+        end
+
         %% ---------- MIMO UI ----------
         function createMIMOUI(app)
             gl = uigridlayout(app.MIMO_Tab,[1 2],'ColumnWidth',{320,'1x'},...
@@ -471,9 +499,30 @@ classdef ControlTunerApp < handle
                 'RowHeight',repmat({25},1,25),'Padding',[6 6 6 6],'RowSpacing',3);
 
             app.addSectionLabel(sg, 1, 'SIMULATION SETTINGS');
-            app.MIMO_Tend = app.addNumFieldMIMO(sg, 2, 'T_end (s)', 10);
-            app.MIMO_Fmin = app.addNumFieldMIMO(sg, 3, 'f_min (Hz)', 0.001);
-            app.MIMO_Fmax = app.addNumFieldMIMO(sg, 4, 'f_max (Hz)', 200);
+
+            % T_end
+            lbl = matlab.ui.control.Label('Parent', sg, 'Text', 'T_end (s)', ...
+                'FontColor', app.CLR_Gray, 'FontSize', 11);
+            lbl.Layout.Row=2; lbl.Layout.Column=1;
+            app.MIMO_Tend = uieditfield(sg,'numeric','Value',10,'FontSize',11,...
+                'ValueChangedFcn',@(~,~) app.updateMIMO());
+            app.MIMO_Tend.Layout.Row=2; app.MIMO_Tend.Layout.Column=2;
+
+            % f_min
+            lbl = matlab.ui.control.Label('Parent', sg, 'Text', 'f_min (Hz)', ...
+                'FontColor', app.CLR_Gray, 'FontSize', 11);
+            lbl.Layout.Row=3; lbl.Layout.Column=1;
+            app.MIMO_Fmin = uieditfield(sg,'numeric','Value',0.001,'FontSize',11,...
+                'ValueChangedFcn',@(~,~) app.updateMIMO());
+            app.MIMO_Fmin.Layout.Row=3; app.MIMO_Fmin.Layout.Column=2;
+
+            % f_max
+            lbl = matlab.ui.control.Label('Parent', sg, 'Text', 'f_max (Hz)', ...
+                'FontColor', app.CLR_Gray, 'FontSize', 11);
+            lbl.Layout.Row=4; lbl.Layout.Column=1;
+            app.MIMO_Fmax = uieditfield(sg,'numeric','Value',200,'FontSize',11,...
+                'ValueChangedFcn',@(~,~) app.updateMIMO());
+            app.MIMO_Fmax.Layout.Row=4; app.MIMO_Fmax.Layout.Column=2;
 
             % Signal generators for 3 channels
             channelNames = {'Z (vert)', 'Rx (tilt)', 'Ry (tilt)'};
@@ -499,19 +548,22 @@ classdef ControlTunerApp < handle
 
             % Z channel (vertical)
             app.addSectionLabel(pg, 3, 'Z-AXIS (Vertical)');
-            lbl1 = uilabel(pg,'Text','Mass (kg)','FontColor',app.CLR_Gray,'FontSize',11);
+            lbl1 = matlab.ui.control.Label('Parent', pg, 'Text', 'Mass (kg)', ...
+                'FontColor', app.CLR_Gray, 'FontSize', 11);
             lbl1.Layout.Row=4; lbl1.Layout.Column=1;
             ef1 = uieditfield(pg,'numeric','Value',app.MIMO_Mass(1),'FontSize',11,...
                 'ValueChangedFcn',@(src,~) app.onMIMOPlantChanged(1,'Mass',src.Value));
             ef1.Layout.Row=4; ef1.Layout.Column=2;
 
-            lbl2 = uilabel(pg,'Text','Damping (Ns/m)','FontColor',app.CLR_Gray,'FontSize',11);
+            lbl2 = matlab.ui.control.Label('Parent', pg, 'Text', 'Damping (Ns/m)', ...
+                'FontColor', app.CLR_Gray, 'FontSize', 11);
             lbl2.Layout.Row=5; lbl2.Layout.Column=1;
             ef2 = uieditfield(pg,'numeric','Value',app.MIMO_Cdamp(1),'FontSize',11,...
                 'ValueChangedFcn',@(src,~) app.onMIMOPlantChanged(1,'Cdamp',src.Value));
             ef2.Layout.Row=5; ef2.Layout.Column=2;
 
-            lbl3 = uilabel(pg,'Text','Spring (N/m)','FontColor',app.CLR_Gray,'FontSize',11);
+            lbl3 = matlab.ui.control.Label('Parent', pg, 'Text', 'Spring (N/m)', ...
+                'FontColor', app.CLR_Gray, 'FontSize', 11);
             lbl3.Layout.Row=6; lbl3.Layout.Column=1;
             ef3 = uieditfield(pg,'numeric','Value',app.MIMO_SpK(1),'FontSize',11,...
                 'ValueChangedFcn',@(src,~) app.onMIMOPlantChanged(1,'SpK',src.Value));
@@ -519,19 +571,22 @@ classdef ControlTunerApp < handle
 
             % Rx channel (tilt X)
             app.addSectionLabel(pg, 7, 'Rx-AXIS (Tilt X)');
-            lbl4 = uilabel(pg,'Text','Inertia (kg·m²)','FontColor',app.CLR_Gray,'FontSize',11);
+            lbl4 = matlab.ui.control.Label('Parent', pg, 'Text', 'Inertia (kg·m²)', ...
+                'FontColor', app.CLR_Gray, 'FontSize', 11);
             lbl4.Layout.Row=8; lbl4.Layout.Column=1;
             ef4 = uieditfield(pg,'numeric','Value',app.MIMO_Mass(2),'FontSize',11,...
                 'ValueChangedFcn',@(src,~) app.onMIMOPlantChanged(2,'Mass',src.Value));
             ef4.Layout.Row=8; ef4.Layout.Column=2;
 
-            lbl5 = uilabel(pg,'Text','Damping (N·m·s)','FontColor',app.CLR_Gray,'FontSize',11);
+            lbl5 = matlab.ui.control.Label('Parent', pg, 'Text', 'Damping (N·m·s)', ...
+                'FontColor', app.CLR_Gray, 'FontSize', 11);
             lbl5.Layout.Row=9; lbl5.Layout.Column=1;
             ef5 = uieditfield(pg,'numeric','Value',app.MIMO_Cdamp(2),'FontSize',11,...
                 'ValueChangedFcn',@(src,~) app.onMIMOPlantChanged(2,'Cdamp',src.Value));
             ef5.Layout.Row=9; ef5.Layout.Column=2;
 
-            lbl6 = uilabel(pg,'Text','Spring (N·m/rad)','FontColor',app.CLR_Gray,'FontSize',11);
+            lbl6 = matlab.ui.control.Label('Parent', pg, 'Text', 'Spring (N·m/rad)', ...
+                'FontColor', app.CLR_Gray, 'FontSize', 11);
             lbl6.Layout.Row=10; lbl6.Layout.Column=1;
             ef6 = uieditfield(pg,'numeric','Value',app.MIMO_SpK(2),'FontSize',11,...
                 'ValueChangedFcn',@(src,~) app.onMIMOPlantChanged(2,'SpK',src.Value));
@@ -539,19 +594,22 @@ classdef ControlTunerApp < handle
 
             % Ry channel (tilt Y)
             app.addSectionLabel(pg, 11, 'Ry-AXIS (Tilt Y)');
-            lbl7 = uilabel(pg,'Text','Inertia (kg·m²)','FontColor',app.CLR_Gray,'FontSize',11);
+            lbl7 = matlab.ui.control.Label('Parent', pg, 'Text', 'Inertia (kg·m²)', ...
+                'FontColor', app.CLR_Gray, 'FontSize', 11);
             lbl7.Layout.Row=12; lbl7.Layout.Column=1;
             ef7 = uieditfield(pg,'numeric','Value',app.MIMO_Mass(3),'FontSize',11,...
                 'ValueChangedFcn',@(src,~) app.onMIMOPlantChanged(3,'Mass',src.Value));
             ef7.Layout.Row=12; ef7.Layout.Column=2;
 
-            lbl8 = uilabel(pg,'Text','Damping (N·m·s)','FontColor',app.CLR_Gray,'FontSize',11);
+            lbl8 = matlab.ui.control.Label('Parent', pg, 'Text', 'Damping (N·m·s)', ...
+                'FontColor', app.CLR_Gray, 'FontSize', 11);
             lbl8.Layout.Row=13; lbl8.Layout.Column=1;
             ef8 = uieditfield(pg,'numeric','Value',app.MIMO_Cdamp(3),'FontSize',11,...
                 'ValueChangedFcn',@(src,~) app.onMIMOPlantChanged(3,'Cdamp',src.Value));
             ef8.Layout.Row=13; ef8.Layout.Column=2;
 
-            lbl9 = uilabel(pg,'Text','Spring (N·m/rad)','FontColor',app.CLR_Gray,'FontSize',11);
+            lbl9 = matlab.ui.control.Label('Parent', pg, 'Text', 'Spring (N·m/rad)', ...
+                'FontColor', app.CLR_Gray, 'FontSize', 11);
             lbl9.Layout.Row=14; lbl9.Layout.Column=1;
             ef9 = uieditfield(pg,'numeric','Value',app.MIMO_SpK(3),'FontSize',11,...
                 'ValueChangedFcn',@(src,~) app.onMIMOPlantChanged(3,'SpK',src.Value));
@@ -569,8 +627,8 @@ classdef ControlTunerApp < handle
                 rowBase = 1 + (ch-1)*5;
                 col = app.DOF_Colors{ch};
 
-                lbl = uilabel(pidG,'Text',['Ch' num2str(ch) ' ' channelNames{ch}],...
-                    'FontColor',col,'FontWeight','bold','FontSize',11);
+                lbl = matlab.ui.control.Label('Parent', pidG, 'Text', ['Ch' num2str(ch) ' ' channelNames{ch}], ...
+                    'FontColor', col, 'FontWeight', 'bold', 'FontSize', 11);
                 lbl.Layout.Row = rowBase+1; lbl.Layout.Column = 1;
 
                 app.MIMO_PIDOn{ch} = uicheckbox(pidG,'Text','Enabled','Value',false,...
@@ -590,9 +648,9 @@ classdef ControlTunerApp < handle
             ppGL = uigridlayout(plotPanel,[3 1],'RowHeight',{22,22,'1x'},...
                 'Padding',[4 4 4 4],'RowSpacing',4);
 
-            app.MIMO_MetricsLabel = uilabel(ppGL,'Text','',...
-                'FontColor',app.CLR_Gray,'FontSize',11,...
-                'FontName','Courier New','Interpreter','tex');
+            app.MIMO_MetricsLabel = matlab.ui.control.Label('Parent', ppGL, 'Text', '', ...
+                'FontColor', app.CLR_Gray, 'FontSize', 11, ...
+                'FontName', 'Courier New', 'Interpreter', 'tex');
             app.MIMO_MetricsLabel.Layout.Row = 1;
 
             % Animation controls
@@ -604,8 +662,8 @@ classdef ControlTunerApp < handle
             uibutton(ctrlG,'Text','Restart','ButtonPushedFcn',@(~,~) app.restartMIMOAnim());
             app.MIMO_SpeedDrop = uidropdown(ctrlG,'Items',{'0.25x','0.5x','1x','2x','4x'},...
                 'Value','1x','ValueChangedFcn',@(~,~) app.onSpeedChanged());
-            app.MIMO_TimeLabel = uilabel(ctrlG,'Text','0.00s','FontColor',app.CLR_Gray,...
-                'FontSize',11,'FontName','Courier New');
+            app.MIMO_TimeLabel = matlab.ui.control.Label('Parent', ctrlG, 'Text', '0.00s', ...
+                'FontColor', app.CLR_Gray, 'FontSize', 11, 'FontName', 'Courier New');
 
             app.MIMO_PlotTabs = uitabgroup(ppGL);
             app.MIMO_PlotTabs.Layout.Row = 3;
@@ -640,29 +698,33 @@ classdef ControlTunerApp < handle
             refG = uigridlayout(refPanel,[10 2],'ColumnWidth',{100,'1x'},...
                 'RowHeight',repmat({28},1,10),'Padding',[10 10 10 10],'RowSpacing',4);
 
-            uilabel(refG,'Text','PATH TRACKING','FontColor',[0.5 0.5 0.55],...
-                'FontSize',10,'FontWeight','bold').Layout.Row=1;
-            uilabel(refG,'Text','PATH TRACKING','FontColor',[0.5 0.5 0.55],...
-                'FontSize',10,'FontWeight','bold').Layout.Column=[1 2];
+            pathTitleLbl = matlab.ui.control.Label('Parent', refG, 'Text', 'PATH TRACKING', ...
+                'FontColor', [0.5 0.5 0.55], 'FontSize', 10, 'FontWeight', 'bold');
+            pathTitleLbl.Layout.Row=1;
+            pathTitleLbl.Layout.Column=[1 2];
 
-            lbl = uilabel(refG,'Text','Path Type','FontColor',app.CLR_Gray,'FontSize',11);
+            lbl = matlab.ui.control.Label('Parent', refG, 'Text', 'Path Type', ...
+                'FontColor', app.CLR_Gray, 'FontSize', 11);
             lbl.Layout.Row=2; lbl.Layout.Column=1;
             app.MIMO_PathType = uidropdown(refG,'Items',...
                 {'Circular Tilt','Figure-8','Spiral Up','Cone Trace'},...
                 'Value','Circular Tilt','FontSize',11);
             app.MIMO_PathType.Layout.Row=2; app.MIMO_PathType.Layout.Column=2;
 
-            lbl2 = uilabel(refG,'Text','Tilt Angle (°)','FontColor',app.CLR_Gray,'FontSize',11);
+            lbl2 = matlab.ui.control.Label('Parent', refG, 'Text', 'Tilt Angle (°)', ...
+                'FontColor', app.CLR_Gray, 'FontSize', 11);
             lbl2.Layout.Row=3; lbl2.Layout.Column=1;
             app.MIMO_PathAngle = uieditfield(refG,'numeric','Value',15,'FontSize',11);
             app.MIMO_PathAngle.Layout.Row=3; app.MIMO_PathAngle.Layout.Column=2;
 
-            lbl3 = uilabel(refG,'Text','Frequency (Hz)','FontColor',app.CLR_Gray,'FontSize',11);
+            lbl3 = matlab.ui.control.Label('Parent', refG, 'Text', 'Frequency (Hz)', ...
+                'FontColor', app.CLR_Gray, 'FontSize', 11);
             lbl3.Layout.Row=4; lbl3.Layout.Column=1;
             app.MIMO_PathFreq = uieditfield(refG,'numeric','Value',0.1,'FontSize',11);
             app.MIMO_PathFreq.Layout.Row=4; app.MIMO_PathFreq.Layout.Column=2;
 
-            lbl4 = uilabel(refG,'Text','Duration (s)','FontColor',app.CLR_Gray,'FontSize',11);
+            lbl4 = matlab.ui.control.Label('Parent', refG, 'Text', 'Duration (s)', ...
+                'FontColor', app.CLR_Gray, 'FontSize', 11);
             lbl4.Layout.Row=5; lbl4.Layout.Column=1;
             app.MIMO_PathDuration = uieditfield(refG,'numeric','Value',10,'FontSize',11);
             app.MIMO_PathDuration.Layout.Row=5; app.MIMO_PathDuration.Layout.Column=2;
@@ -673,8 +735,8 @@ classdef ControlTunerApp < handle
             app.MIMO_ExecutePathBtn.Layout.Row=7; app.MIMO_ExecutePathBtn.Layout.Column=[1 2];
 
             % Description
-            app.MIMO_PathDesc = uilabel(refG,'Text','',...
-                'FontColor',app.CLR_Gray,'FontSize',10,'WordWrap','on');
+            app.MIMO_PathDesc = matlab.ui.control.Label('Parent', refG, 'Text', '', ...
+                'FontColor', app.CLR_Gray, 'FontSize', 10, 'WordWrap', 'on');
             app.MIMO_PathDesc.Layout.Row=[8 10]; app.MIMO_PathDesc.Layout.Column=[1 2];
             app.updateMIMOPathDescription();
             app.MIMO_PathType.ValueChangedFcn = @(~,~) app.updateMIMOPathDescription();
@@ -1123,30 +1185,6 @@ classdef ControlTunerApp < handle
         end
 
         %% ===================== MIMO UI HELPERS =====================
-        function ef = addNumFieldMIMO(app, grid, row, label, val, ~)
-            lbl = uilabel(grid,'Text',label,'FontColor',app.CLR_Gray,'FontSize',11);
-            lbl.Layout.Row = row; lbl.Layout.Column = 1;
-            ef = uieditfield(grid,'numeric','Value',val,'FontSize',11,...
-                'ValueChangedFcn',@(~,~) app.updateMIMO());
-            ef.Layout.Row = row; ef.Layout.Column = 2;
-        end
-
-        function dd = addDropdownMIMO(app, grid, row, label, items, val, ~)
-            lbl = uilabel(grid,'Text',label,'FontColor',app.CLR_Gray,'FontSize',11);
-            lbl.Layout.Row = row; lbl.Layout.Column = 1;
-            dd = uidropdown(grid,'Items',items,'Value',val,'FontSize',11,...
-                'ValueChangedFcn',@(~,~) app.updateMIMO());
-            dd.Layout.Row = row; dd.Layout.Column = 2;
-        end
-
-        function [lbl, ef] = addToggleRowMIMO(app, grid, row, label, val, ~)
-            lbl = uilabel(grid,'Text',label,'FontColor',app.CLR_Gray,'FontSize',11);
-            lbl.Layout.Row = row; lbl.Layout.Column = 1;
-            ef = uieditfield(grid,'numeric','Value',val,'FontSize',11,...
-                'ValueChangedFcn',@(~,~) app.updateMIMO());
-            ef.Layout.Row = row; ef.Layout.Column = 2;
-        end
-
         %% ===================== MSD DRAWING =====================
         function drawMSD(app)
             ax = app.SISO_MSD_Ax;
@@ -1782,8 +1820,8 @@ classdef ControlTunerApp < handle
         end
 
         function addSectionLabel(app, grid, row, text)
-            lbl = uilabel(grid,'Text',text,'FontColor',[0.5 0.5 0.55],...
-                'FontSize',10,'FontWeight','bold');
+            lbl = matlab.ui.control.Label('Parent', grid, 'Text', text, ...
+                'FontColor', [0.5 0.5 0.55], 'FontSize', 10, 'FontWeight', 'bold');
             lbl.Layout.Row = row; lbl.Layout.Column = [1 2];
         end
 
