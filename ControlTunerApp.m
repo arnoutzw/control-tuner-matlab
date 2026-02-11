@@ -56,7 +56,7 @@ classdef ControlTunerApp < handle
         MIMO_Tend; MIMO_Fmin; MIMO_Fmax
         % Signals (3 channels: cell arrays)
         MIMO_SigType; MIMO_SigAmp; MIMO_SigFreq; MIMO_SigDelay
-        MIMO_SigDuty; MIMO_SigOff; MIMO_X0
+        MIMO_SigDuty; MIMO_X0
         MIMO_SigFreqRow; MIMO_SigDelayRow; MIMO_SigDutyRow
         % Plant parameters (3 channels: arrays)
         MIMO_Mass; MIMO_Cdamp; MIMO_SpK
@@ -131,7 +131,6 @@ classdef ControlTunerApp < handle
             app.MIMO_SigFreq = cell(1,3);
             app.MIMO_SigDelay = cell(1,3);
             app.MIMO_SigDuty = cell(1,3);
-            app.MIMO_SigOff = cell(1,3);
             % Default plant params: [Z, Rx, Ry]
             app.MIMO_Mass = [1, 0.05, 0.05];      % kg, kg·m², kg·m²
             app.MIMO_Cdamp = [1, 0.2, 0.2];       % Ns/m, N·m·s/rad, N·m·s/rad
@@ -547,7 +546,6 @@ classdef ControlTunerApp < handle
                 [app.MIMO_SigFreqRow{ch}, app.MIMO_SigFreq{ch}] = app.addToggleRowMIMO(sg, rowBase+3, 'Freq (Hz)', 1, ch);
                 [app.MIMO_SigDelayRow{ch}, app.MIMO_SigDelay{ch}] = app.addToggleRowMIMO(sg, rowBase+4, 'Delay (s)', 0, ch);
                 [app.MIMO_SigDutyRow{ch}, app.MIMO_SigDuty{ch}] = app.addToggleRowMIMO(sg, rowBase+5, 'Duty (%)', 50, ch);
-                app.MIMO_SigOff{ch} = app.addNumFieldMIMO(sg, rowBase+6, 'Offset', 0, ch);
 
                 % Hide duty row initially (only show for Square wave)
                 app.MIMO_SigDutyRow{ch}.Visible = 'off';
@@ -1147,18 +1145,17 @@ classdef ControlTunerApp < handle
 
             % Standard signal types
             amp = app.MIMO_SigAmp{ch}.Value;
-            off = app.MIMO_SigOff{ch}.Value;
             freq = max(app.MIMO_SigFreq{ch}.Value, 1e-6);
             td = app.MIMO_SigDelay{ch}.Value;
             duty = app.MIMO_SigDuty{ch}.Value / 100;
 
             switch sig
-                case 'Step',     uFn = @(t) off + amp*(t>=td);
-                case 'Ramp',     uFn = @(t) off + amp*max(t-td,0);
-                case 'Sine',     uFn = @(t) off + amp*sin(2*pi*freq*t);
-                case 'Square',   uFn = @(t) off + amp*(2*(mod(freq*t,1)<duty)-1);
-                case 'Sawtooth', uFn = @(t) off + amp*(2*mod(freq*t,1)-1);
-                otherwise,       uFn = @(t) off;
+                case 'Step',     uFn = @(t) amp*(t>=td);
+                case 'Ramp',     uFn = @(t) amp*max(t-td,0);
+                case 'Sine',     uFn = @(t) amp*sin(2*pi*freq*t);
+                case 'Square',   uFn = @(t) amp*(2*(mod(freq*t,1)<duty)-1);
+                case 'Sawtooth', uFn = @(t) amp*(2*mod(freq*t,1)-1);
+                otherwise,       uFn = @(t) 0;
             end
         end
 
