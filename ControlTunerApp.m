@@ -1,5 +1,5 @@
 classdef ControlTunerApp < handle
-% ControlTunerApp - Interactive PID Control Loop Tuner (SISO + MIMO)
+% ControlTunerApp - Interactive PID Control Loop Tuner (SISO)
 % Converted from web-based Control Tuner App by arnoutzw
 % Requires MATLAB R2020b+ (no toolboxes needed)
 %
@@ -50,22 +50,6 @@ classdef ControlTunerApp < handle
         % Anim controls
         SISO_PlayBtn; SISO_SpeedDrop; SISO_TimeLabel
 
-        % === MIMO UI ===
-        MIMO_Tab; MIMO_SidebarTabs
-        MIMO_Tend; MIMO_Fmin; MIMO_Fmax
-        MIMO_SigType; MIMO_SigAmp; MIMO_SigFreq
-        MIMO_SigDelay; MIMO_SigDuty; MIMO_SigOff; MIMO_X0
-        MIMO_SigFreqRow; MIMO_SigDelayRow; MIMO_SigDutyRow
-        MIMO_Example; MIMO_N; MIMO_M_dim; MIMO_P
-        MIMO_TableA; MIMO_TableB; MIMO_TableC; MIMO_TableD
-        MIMO_DimsLabel; MIMO_MatPanel
-        MIMO_PIDPanel; MIMO_PIDOn; MIMO_PIDKp; MIMO_PIDFi
-        MIMO_PIDFd; MIMO_PIDTf; MIMO_NDoF_current
-        MIMO_ExcCh; MIMO_ExcAmp
-        MIMO_PlotTabs
-        MIMO_StepAx; MIMO_ImpulseAx; MIMO_MagAx; MIMO_PhaseAx; MIMO_SimAx
-        MIMO_MetricsLabel
-
         % Colors
         DOF_Colors
         CLR_Amber; CLR_Blue; CLR_Green; CLR_Red; CLR_Gray
@@ -87,7 +71,7 @@ classdef ControlTunerApp < handle
     methods (Access = public)
         function app = ControlTunerApp()
             % Colors
-            app.DarkMode = true;
+            app.DarkMode = false;
             app.setThemeColors();
             app.DOF_Colors = {[0.961 0.620 0.043],[0.231 0.510 0.965],...
                 [0.133 0.773 0.369],[0.937 0.267 0.267],...
@@ -101,16 +85,12 @@ classdef ControlTunerApp < handle
             app.SISO_FiltL1   = cell(1,5);
             app.SISO_FiltL2   = cell(1,5);
 
-            app.MIMO_PIDOn = {}; app.MIMO_PIDKp = {};
-            app.MIMO_PIDFi = {}; app.MIMO_PIDFd = {};
-            app.MIMO_PIDTf = {}; app.MIMO_NDoF_current = 0;
             app.AnimSpeed = 1; app.AnimPaused = false;
 
             app.createUI();
             app.onPlantModelChanged();
             app.onSISOSignalChanged();
             app.updateSISO();
-            app.loadMIMOExample();
         end
 
         function delete(app)
@@ -156,11 +136,7 @@ classdef ControlTunerApp < handle
             app.setThemeColors();
             app.applyTheme(oldBG0, oldBG1, oldBG2, oldGray);
             % Re-plot to pick up new colors
-            if app.ModeTabGroup.SelectedTab == app.MIMO_Tab
-                app.updateMIMO();
-            else
-                app.updateSISO();
-            end
+            app.updateSISO();
         end
 
         function applyTheme(app, oldBG0, oldBG1, oldBG2, oldGray)
@@ -169,12 +145,9 @@ classdef ControlTunerApp < handle
 
             % Tab backgrounds
             app.SISO_Tab.BackgroundColor = app.CLR_BG0;
-            app.MIMO_Tab.BackgroundColor = app.CLR_BG0;
 
             % Re-style all axes
-            allAxes = {app.SISO_MagAx, app.SISO_PhaseAx, app.SISO_TimePlotAx, ...
-                       app.MIMO_StepAx, app.MIMO_ImpulseAx, app.MIMO_MagAx, ...
-                       app.MIMO_PhaseAx, app.MIMO_SimAx};
+            allAxes = {app.SISO_MagAx, app.SISO_PhaseAx, app.SISO_TimePlotAx};
             axColor = iif(app.DarkMode, [0.4 0.4 0.42], [0.45 0.45 0.50]);
             for i = 1:length(allAxes)
                 ax = allAxes{i};
@@ -285,11 +258,8 @@ classdef ControlTunerApp < handle
 
             app.SISO_Tab = uitab(app.ModeTabGroup,'Title','SISO',...
                 'BackgroundColor',app.CLR_BG0);
-            app.MIMO_Tab = uitab(app.ModeTabGroup,'Title','MIMO',...
-                'BackgroundColor',app.CLR_BG0);
 
             app.createSISOUI();
-            app.createMIMOUI();
         end
 
         %% ---------- SISO UI ----------
@@ -434,130 +404,6 @@ classdef ControlTunerApp < handle
                 'Value','1x','ValueChangedFcn',@(~,~) app.onSpeedChanged());
             app.SISO_TimeLabel = uilabel(ctrlG,'Text','0.00s','FontColor',app.CLR_Gray,...
                 'FontSize',11,'FontName','Courier New');
-        end
-
-        %% ---------- MIMO UI ----------
-        function createMIMOUI(app)
-            gl = uigridlayout(app.MIMO_Tab,[1 2],'ColumnWidth',{320,'1x'},...
-                'Padding',2,'ColumnSpacing',4);
-
-            % --- Sidebar ---
-            sidePanel = uipanel(gl,'BackgroundColor',app.CLR_BG1,'BorderType','none');
-            sideGL = uigridlayout(sidePanel,[1 1],'Padding',2);
-            app.MIMO_SidebarTabs = uitabgroup(sideGL);
-
-            % Tab: Simulation
-            simTab = uitab(app.MIMO_SidebarTabs,'Title','Sim','BackgroundColor',app.CLR_BG1);
-            sg = uigridlayout(simTab,[18 2],'ColumnWidth',{90,'1x'},...
-                'RowHeight',repmat({25},1,18),'Padding',[6 6 6 6],'RowSpacing',3);
-            app.addSectionLabel(sg, 1, 'SIMULATION');
-            app.MIMO_Tend = app.addNumField(sg, 2, 'T_end (s)', 10);
-            app.MIMO_Fmin = app.addNumField(sg, 3, 'f_min (Hz)', 0.001);
-            app.MIMO_Fmax = app.addNumField(sg, 4, 'f_max (Hz)', 200);
-            app.addSectionLabel(sg, 6, 'SIGNAL');
-            app.MIMO_SigType = app.addDropdown(sg, 7, 'Type', ...
-                {'Step','Ramp','Sine','Square','Sawtooth'}, 'Step');
-            app.MIMO_SigType.ValueChangedFcn = @(~,~) app.onMIMOSignalChanged();
-            app.MIMO_SigAmp = app.addNumField(sg, 8, 'Amplitude', 1);
-            [app.MIMO_SigFreqRow, app.MIMO_SigFreq]   = app.addToggleRow(sg, 9, 'Freq (Hz)', 1);
-            [app.MIMO_SigDelayRow, app.MIMO_SigDelay]  = app.addToggleRow(sg, 10, 'Delay (s)', 0);
-            [app.MIMO_SigDutyRow, app.MIMO_SigDuty]    = app.addToggleRow(sg, 11, 'Duty (%)', 50);
-            app.MIMO_SigOff = app.addNumField(sg, 12, 'Offset', 0);
-            lx0 = uilabel(sg,'Text','x_0','FontColor',app.CLR_Gray,'FontSize',11);
-            lx0.Layout.Row=13; lx0.Layout.Column=1;
-            app.MIMO_X0 = uieditfield(sg,'text','Value','0','FontSize',11);
-            app.MIMO_X0.Layout.Row=13; app.MIMO_X0.Layout.Column=2;
-            app.MIMO_X0.ValueChangedFcn = @(~,~) app.updateMIMO();
-            app.addSectionLabel(sg, 15, 'EXCITATION');
-            app.MIMO_ExcCh = app.addDropdown(sg, 16, 'Channel', {'Ch 1','Ch 2'}, 'Ch 1');
-            app.MIMO_ExcAmp = app.addNumField(sg, 17, 'Amplitude', 1);
-
-            % Tab: State-Space
-            ssTab = uitab(app.MIMO_SidebarTabs,'Title','State Space','BackgroundColor',app.CLR_BG1);
-            ssG = uigridlayout(ssTab,[10 1],'RowHeight',{25,30,25,25,'1x','1x','1x','1x',20,25},...
-                'Padding',[6 6 6 6],'RowSpacing',3);
-            app.addSectionLabel2(ssG, 1, 'STATE-SPACE PLANT');
-
-            dimG = uigridlayout(ssG,[1 8],'ColumnWidth',{15,40,15,40,15,40,'1x',90},...
-                'Padding',0);
-            dimG.Layout.Row = 2;
-            uilabel(dimG,'Text','n','FontColor',app.CLR_Gray,'FontSize',11,'FontWeight','bold');
-            app.MIMO_N = uidropdown(dimG,'Items',{'1','2','3'},'Value','2','FontSize',11,...
-                'ValueChangedFcn',@(~,~) app.onMIMODimsChanged());
-            uilabel(dimG,'Text','m','FontColor',app.CLR_Gray,'FontSize',11,'FontWeight','bold');
-            app.MIMO_M_dim = uidropdown(dimG,'Items',{'1','2','3'},'Value','2','FontSize',11,...
-                'ValueChangedFcn',@(~,~) app.onMIMODimsChanged());
-            uilabel(dimG,'Text','p','FontColor',app.CLR_Gray,'FontSize',11,'FontWeight','bold');
-            app.MIMO_P = uidropdown(dimG,'Items',{'1','2','3'},'Value','2','FontSize',11,...
-                'ValueChangedFcn',@(~,~) app.onMIMODimsChanged());
-
-            exL = uilabel(ssG,'Text','Example:','FontColor',app.CLR_Gray,'FontSize',11);
-            exL.Layout.Row = 3;
-            app.MIMO_Example = uidropdown(ssG,'Items',...
-                {'-- Custom --','2-DoF 1st Order','SISO 2nd Order','3-DoF 1st Order'},...
-                'Value','2-DoF 1st Order','FontSize',11,...
-                'ValueChangedFcn',@(~,~) app.loadMIMOExample());
-            app.MIMO_Example.Layout.Row = 4;
-
-            % Matrix tables
-            matLabels = {'A','B','C','D'};
-            tables = cell(1,4);
-            for i = 1:4
-                p = uipanel(ssG,'Title',matLabels{i},'BackgroundColor',app.CLR_BG2,...
-                    'ForegroundColor',app.CLR_Gray,'FontSize',11);
-                p.Layout.Row = 4+i;
-                tbl = uitable(p,'Data',zeros(2),'ColumnEditable',true,...
-                    'FontSize',10,'RowName',{},'ColumnName',{},...
-                    'CellEditCallback',@(~,~) app.onMIMOMatChanged());
-                tbl.Position = [2 2 p.Position(3)-4 p.Position(4)-20];
-                tables{i} = tbl;
-            end
-            app.MIMO_TableA = tables{1}; app.MIMO_TableB = tables{2};
-            app.MIMO_TableC = tables{3}; app.MIMO_TableD = tables{4};
-
-            app.MIMO_DimsLabel = uilabel(ssG,'Text','n=2 m=2 p=2 DoF=2',...
-                'FontColor',app.CLR_Gray,'FontSize',10,'FontName','Courier New');
-            app.MIMO_DimsLabel.Layout.Row = 9;
-
-            % Tab: PID
-            pidTab = uitab(app.MIMO_SidebarTabs,'Title','PID','BackgroundColor',app.CLR_BG1);
-            app.MIMO_PIDPanel = uipanel(pidTab,'BackgroundColor',app.CLR_BG1,...
-                'BorderType','none','Position',[0 0 300 400]);
-
-            % --- Plot Area ---
-            plotPanel = uipanel(gl,'BackgroundColor',app.CLR_BG0,'BorderType','none');
-            ppGL = uigridlayout(plotPanel,[3 1],'RowHeight',{22,22,'1x'},...
-                'Padding',[4 4 4 4],'RowSpacing',4);
-            app.MIMO_MetricsLabel = uilabel(ppGL,'Text','',...
-                'FontColor',app.CLR_Gray,'FontSize',11,...
-                'FontName','Courier New','Interpreter','tex');
-            app.MIMO_MetricsLabel.Layout.Row = 1;
-
-            app.MIMO_PlotTabs = uitabgroup(ppGL);
-            app.MIMO_PlotTabs.Layout.Row = 3;
-            app.MIMO_PlotTabs.SelectionChangedFcn = @(~,~) app.updateMIMO();
-
-            stepT = uitab(app.MIMO_PlotTabs,'Title','Step','BackgroundColor',app.CLR_BG0);
-            ag = uigridlayout(stepT,[1 1],'Padding',2);
-            app.MIMO_StepAx = uiaxes(ag);
-            app.styleAxes(app.MIMO_StepAx,'Time (s)','Amplitude');
-
-            impT = uitab(app.MIMO_PlotTabs,'Title','Impulse','BackgroundColor',app.CLR_BG0);
-            ag2 = uigridlayout(impT,[1 1],'Padding',2);
-            app.MIMO_ImpulseAx = uiaxes(ag2);
-            app.styleAxes(app.MIMO_ImpulseAx,'Time (s)','Amplitude');
-
-            bodeT = uitab(app.MIMO_PlotTabs,'Title','Bode','BackgroundColor',app.CLR_BG0);
-            bg2 = uigridlayout(bodeT,[2 1],'Padding',2,'RowSpacing',4);
-            app.MIMO_MagAx = uiaxes(bg2);
-            app.MIMO_PhaseAx = uiaxes(bg2);
-            app.styleAxes(app.MIMO_MagAx,'Frequency (Hz)','Magnitude (dB)');
-            app.styleAxes(app.MIMO_PhaseAx,'Frequency (Hz)','Phase (deg)');
-
-            simT = uitab(app.MIMO_PlotTabs,'Title','Simulator','BackgroundColor',app.CLR_BG0);
-            ag3 = uigridlayout(simT,[1 1],'Padding',2);
-            app.MIMO_SimAx = uiaxes(ag3);
-            app.styleAxes(app.MIMO_SimAx,'Time (s)','Amplitude');
         end
 
         %% ===================== SISO UPDATE =====================
@@ -853,174 +699,9 @@ classdef ControlTunerApp < handle
             app.SISO_TimeLabel.Text = sprintf('%.2fs / %.1fs', tMod, app.AnimData.tEnd);
         end
 
-        %% ===================== MIMO UPDATE =====================
-        function updateMIMO(app)
-            try
-                ss_data = app.readMIMOSS();
-                if isempty(ss_data), return; end
-                pids = app.readMIMOPIDs(ss_data.nDoF);
-
-                tEnd = max(app.MIMO_Tend.Value, 0.1);
-                fMin = max(app.MIMO_Fmin.Value, 1e-6);
-                fMax = max(app.MIMO_Fmax.Value, fMin*10);
-                nPts = 2000; nFreq = 500;
-
-                excChStr = app.MIMO_ExcCh.Value;
-                excCh = str2double(regexp(excChStr,'\d+','match','once'));
-                if isnan(excCh) || excCh < 1, excCh = 1; end
-                excCh = min(excCh, ss_data.nDoF);
-                excAmp = app.MIMO_ExcAmp.Value;
-                dt = tEnd / (nPts - 1);
-
-                % Frequency array
-                freqs = logspace(log10(fMin*2*pi), log10(fMax*2*pi), nFreq);
-                fHz = freqs / (2*pi);
-
-                % Frequency response
-                frAll = ControlTunerApp.mimoFreqResp_calc(ss_data, pids, freqs);
-                bmAll = cell(ss_data.nDoF, 1);
-                for ch = 1:ss_data.nDoF
-                    bmAll{ch} = ControlTunerApp.bodeMetrics_calc(freqs, frAll{ch}.m, frAll{ch}.ph);
-                end
-
-                % Step response
-                stepRef = @(ch, t) (ch == excCh) * excAmp * (t >= 0);
-                stepData = ControlTunerApp.mimoTimeSim_calc(ss_data, pids, tEnd, nPts, stepRef, []);
-
-                % Impulse response
-                impAmp = excAmp / dt;
-                impRef = @(ch, t) (ch == excCh) * impAmp * (t < dt*1.5);
-                impData = ControlTunerApp.mimoTimeSim_calc(ss_data, pids, tEnd, nPts, impRef, []);
-
-                % Custom sim
-                uFn = app.buildMIMOInputFn();
-                x0 = app.parseMIMOx0();
-                simRef = @(ch, t) (ch == excCh) * uFn(t);
-                simData = ControlTunerApp.mimoTimeSim_calc(ss_data, pids, tEnd, nPts, simRef, x0);
-
-                cols = app.DOF_Colors;
-                tab = app.MIMO_PlotTabs.SelectedTab;
-
-                % Step plot
-                if strcmp(tab.Title, 'Step')
-                    ax = app.MIMO_StepAx; cla(ax); hold(ax,'on');
-                    plot(ax, stepData.t, ones(size(stepData.t))*excAmp, '--', ...
-                        'Color', [app.CLR_Grid 0.5], 'LineWidth', 1);
-                    legs = {'Reference'};
-                    for ch = 1:ss_data.nDoF
-                        plot(ax, stepData.t, stepData.ys(ch,:), '-', ...
-                            'Color', cols{mod(ch-1,8)+1}, 'LineWidth', 2);
-                        legs{end+1} = sprintf('Ch %d', ch);
-                    end
-                    hold(ax,'off');
-                    legend(ax, legs, 'TextColor', app.CLR_Gray, 'Color', app.CLR_BG2, ...
-                        'EdgeColor', app.CLR_Grid, 'FontSize', 9);
-                    title(ax, 'Step Response', 'Color', app.CLR_Gray);
-                end
-
-                % Impulse plot
-                if strcmp(tab.Title, 'Impulse')
-                    ax = app.MIMO_ImpulseAx; cla(ax); hold(ax,'on');
-                    plot(ax, [0 tEnd], [0 0], '--', 'Color', [app.CLR_Grid 0.5], 'LineWidth', 1);
-                    legs = {'Zero'};
-                    for ch = 1:ss_data.nDoF
-                        plot(ax, impData.t, impData.ys(ch,:), '-', ...
-                            'Color', cols{mod(ch-1,8)+1}, 'LineWidth', 2);
-                        legs{end+1} = sprintf('Ch %d', ch);
-                    end
-                    hold(ax,'off');
-                    legend(ax, legs, 'TextColor', app.CLR_Gray, 'Color', app.CLR_BG2, ...
-                        'EdgeColor', app.CLR_Grid, 'FontSize', 9);
-                    title(ax, 'Impulse Response', 'Color', app.CLR_Gray);
-                end
-
-                % Bode plots
-                if strcmp(tab.Title, 'Bode')
-                    ax1 = app.MIMO_MagAx; ax2 = app.MIMO_PhaseAx;
-                    cla(ax1); hold(ax1,'on');
-                    plot(ax1, [fMin fMax], [0 0], '--', 'Color', app.CLR_Grid, 'LineWidth', 0.5);
-                    legs = {};
-                    for ch = 1:ss_data.nDoF
-                        plot(ax1, fHz, frAll{ch}.m, '-', 'Color', cols{mod(ch-1,8)+1}, 'LineWidth', 2);
-                        legs{end+1} = sprintf('L%d', ch);
-                    end
-                    hold(ax1,'off');
-                    ax1.XScale = 'log'; xlim(ax1, [fMin fMax]);
-                    legend(ax1, legs, 'TextColor', app.CLR_Gray, 'Color', app.CLR_BG2, ...
-                        'EdgeColor', app.CLR_Grid, 'FontSize', 9);
-                    title(ax1, 'Magnitude (dB)', 'Color', app.CLR_Gray);
-
-                    cla(ax2); hold(ax2,'on');
-                    plot(ax2, [fMin fMax], [-180 -180], '--', 'Color', app.CLR_Grid, 'LineWidth', 0.5);
-                    for ch = 1:ss_data.nDoF
-                        plot(ax2, fHz, frAll{ch}.ph, '-', 'Color', cols{mod(ch-1,8)+1}, 'LineWidth', 2);
-                    end
-                    hold(ax2,'off');
-                    ax2.XScale = 'log'; xlim(ax2, [fMin fMax]);
-                    title(ax2, 'Phase (deg)', 'Color', app.CLR_Gray);
-                end
-
-                % Simulator
-                if strcmp(tab.Title, 'Simulator')
-                    ax = app.MIMO_SimAx; cla(ax); hold(ax,'on');
-                    plot(ax, simData.t, simData.rs(excCh,:), '--', ...
-                        'Color', [app.CLR_Blue 0.5], 'LineWidth', 1.5);
-                    legs = {'Input r(t)'};
-                    for ch = 1:ss_data.nDoF
-                        plot(ax, simData.t, simData.ys(ch,:), '-', ...
-                            'Color', cols{mod(ch-1,8)+1}, 'LineWidth', 2);
-                        legs{end+1} = sprintf('y%d(t)', ch);
-                    end
-                    hold(ax,'off');
-                    legend(ax, legs, 'TextColor', app.CLR_Gray, 'Color', app.CLR_BG2, ...
-                        'EdgeColor', app.CLR_Grid, 'FontSize', 9);
-                    title(ax, 'Simulator', 'Color', app.CLR_Gray);
-                end
-
-                % Metrics
-                app.updateMIMOMetrics(bmAll, stepData, excCh, excAmp);
-            catch ex
-                disp(['MIMO Update Error: ' ex.message]);
-            end
-        end
-
-        function updateMIMOMetrics(app, bmAll, stepData, excCh, excAmp)
-            tab = app.MIMO_PlotTabs.SelectedTab;
-            str = '';
-            if strcmp(tab.Title, 'Bode')
-                for ch = 1:length(bmAll)
-                    bm = bmAll{ch};
-                    gm_s = 'Inf'; pm_s = '--';
-                    if ~isnan(bm.gm), gm_s = sprintf('%.1fdB',bm.gm); end
-                    if ~isnan(bm.pm), pm_s = sprintf('%.1f°',bm.pm); end
-                    str = [str sprintf('Ch%d GM:%s PM:%s  ', ch, gm_s, pm_s)];
-                end
-            elseif strcmp(tab.Title, 'Step')
-                if stepData.unstable
-                    str = 'UNSTABLE';
-                else
-                    ys = stepData.ys(excCh,:);
-                    valid = ys(isfinite(ys));
-                    if length(valid) > 20
-                        tail = valid(end-max(floor(length(valid)*0.1),5)+1:end);
-                        fv = mean(tail);
-                        pk = max(valid);
-                        os = 0; if fv > 0, os = max(0,(pk-fv)/fv*100); end
-                        sse = 0; if abs(excAmp) > 1e-10, sse = abs(1-fv/excAmp); end
-                        str = sprintf('Ch%d  OS:%.1f%%  SSE:%.4f  Final:%.4f', excCh, os, sse, fv);
-                    end
-                end
-            end
-            app.MIMO_MetricsLabel.Text = str;
-        end
-
         %% ===================== CALLBACKS =====================
         function onModeTabChanged(app)
-            if app.ModeTabGroup.SelectedTab == app.MIMO_Tab
-                app.updateMIMO();
-            else
-                app.updateSISO();
-            end
+            app.updateSISO();
         end
 
         function onSISOPlotTabChanged(app)
@@ -1110,125 +791,6 @@ classdef ControlTunerApp < handle
             app.SISO_FiltP1{idx}.Value = app.FILT_P1_DEFS(ti);
             app.SISO_FiltP2{idx}.Value = app.FILT_P2_DEFS(ti);
             app.updateSISO();
-        end
-
-        function onMIMOSignalChanged(app)
-            sig = app.MIMO_SigType.Value;
-            hasFreq = ismember(sig, {'Sine','Square','Sawtooth'});
-            app.MIMO_SigFreqRow.Visible = tf2onoff(hasFreq);
-            app.MIMO_SigFreq.Visible = tf2onoff(hasFreq);
-            app.MIMO_SigDelayRow.Visible = tf2onoff(~hasFreq);
-            app.MIMO_SigDelay.Visible = tf2onoff(~hasFreq);
-            app.MIMO_SigDutyRow.Visible = tf2onoff(strcmp(sig,'Square'));
-            app.MIMO_SigDuty.Visible = tf2onoff(strcmp(sig,'Square'));
-            app.updateMIMO();
-        end
-
-        function onMIMODimsChanged(app)
-            app.MIMO_Example.Value = '-- Custom --';
-            app.rebuildMIMOMatrices();
-            app.updateMIMO();
-        end
-
-        function onMIMOMatChanged(app)
-            app.MIMO_Example.Value = '-- Custom --';
-            app.updateMIMO();
-        end
-
-        function loadMIMOExample(app)
-            ex = app.MIMO_Example.Value;
-            switch ex
-                case '2-DoF 1st Order'
-                    app.MIMO_N.Value='2'; app.MIMO_M_dim.Value='2'; app.MIMO_P.Value='2';
-                    app.rebuildMIMOMatrices();
-                    app.MIMO_TableA.Data = [-1 0; 0 -2];
-                    app.MIMO_TableB.Data = [1 0; 0 1];
-                    app.MIMO_TableC.Data = [1 0; 0 1];
-                    app.MIMO_TableD.Data = [0 0; 0 0];
-                case 'SISO 2nd Order'
-                    app.MIMO_N.Value='2'; app.MIMO_M_dim.Value='1'; app.MIMO_P.Value='1';
-                    app.rebuildMIMOMatrices();
-                    app.MIMO_TableA.Data = [0 1; -4 -1];
-                    app.MIMO_TableB.Data = [0; 1];
-                    app.MIMO_TableC.Data = [1 0];
-                    app.MIMO_TableD.Data = 0;
-                case '3-DoF 1st Order'
-                    app.MIMO_N.Value='3'; app.MIMO_M_dim.Value='3'; app.MIMO_P.Value='3';
-                    app.rebuildMIMOMatrices();
-                    app.MIMO_TableA.Data = [-1 0 0; 0 -2 0; 0 0 -5];
-                    app.MIMO_TableB.Data = eye(3);
-                    app.MIMO_TableC.Data = eye(3);
-                    app.MIMO_TableD.Data = zeros(3);
-            end
-            % Rebuild DoF PID UI
-            ss_data = app.readMIMOSS();
-            if ~isempty(ss_data)
-                app.buildMIMOPIDUI(ss_data.nDoF);
-                % Update excitation channel dropdown
-                items = cell(1, ss_data.nDoF);
-                for i = 1:ss_data.nDoF, items{i} = sprintf('Ch %d', i); end
-                app.MIMO_ExcCh.Items = items;
-                app.MIMO_ExcCh.Value = items{1};
-            end
-            app.updateMIMO();
-        end
-
-        function rebuildMIMOMatrices(app)
-            n = str2double(app.MIMO_N.Value);
-            m = str2double(app.MIMO_M_dim.Value);
-            p = str2double(app.MIMO_P.Value);
-            app.MIMO_TableA.Data = zeros(n);
-            app.MIMO_TableB.Data = zeros(n, m);
-            app.MIMO_TableC.Data = zeros(p, n);
-            app.MIMO_TableD.Data = zeros(p, m);
-            app.MIMO_TableA.ColumnEditable = true(1,n);
-            app.MIMO_TableB.ColumnEditable = true(1,m);
-            app.MIMO_TableC.ColumnEditable = true(1,n);
-            app.MIMO_TableD.ColumnEditable = true(1,m);
-            nDoF = min(m, p);
-            app.buildMIMOPIDUI(nDoF);
-            items = cell(1, nDoF);
-            for i = 1:nDoF, items{i} = sprintf('Ch %d', i); end
-            app.MIMO_ExcCh.Items = items;
-            if nDoF > 0, app.MIMO_ExcCh.Value = items{1}; end
-            app.MIMO_DimsLabel.Text = sprintf('n=%d m=%d p=%d DoF=%d', n, m, p, nDoF);
-        end
-
-        function buildMIMOPIDUI(app, nDoF)
-            if nDoF == app.MIMO_NDoF_current, return; end
-            % Clear existing
-            delete(app.MIMO_PIDPanel.Children);
-            app.MIMO_PIDOn = cell(1, nDoF);
-            app.MIMO_PIDKp = cell(1, nDoF);
-            app.MIMO_PIDFi = cell(1, nDoF);
-            app.MIMO_PIDFd = cell(1, nDoF);
-            app.MIMO_PIDTf = cell(1, nDoF);
-            pg = uigridlayout(app.MIMO_PIDPanel,[nDoF*5+1 2],...
-                'ColumnWidth',{90,'1x'},...
-                'RowHeight',repmat({22},1,nDoF*5+1),...
-                'Padding',[6 6 6 6],'RowSpacing',2);
-            app.addSectionLabel(pg, 1, 'PER-DOF PID CONTROLLERS');
-            for i = 1:nDoF
-                r = 2 + (i-1)*5;
-                col = app.DOF_Colors{mod(i-1,8)+1};
-                colStr = sprintf('rgb(%d,%d,%d)', round(col*255));
-                lbl = uilabel(pg,'Text',sprintf('DoF %d', i),...
-                    'FontColor',col,'FontWeight','bold','FontSize',11);
-                lbl.Layout.Row = r; lbl.Layout.Column = 1;
-                app.MIMO_PIDOn{i} = uicheckbox(pg,'Text','Enabled','Value',true,...
-                    'FontColor',app.CLR_Gray,'FontSize',10,...
-                    'ValueChangedFcn',@(~,~) app.updateMIMO());
-                app.MIMO_PIDOn{i}.Layout.Row = r; app.MIMO_PIDOn{i}.Layout.Column = 2;
-                app.MIMO_PIDKp{i} = app.addNumField(pg, r+1, 'Kp', 1);
-                app.MIMO_PIDKp{i}.ValueChangedFcn = @(~,~) app.updateMIMO();
-                app.MIMO_PIDFi{i} = app.addNumField(pg, r+2, 'fi (Hz)', 0.08);
-                app.MIMO_PIDFi{i}.ValueChangedFcn = @(~,~) app.updateMIMO();
-                app.MIMO_PIDFd{i} = app.addNumField(pg, r+3, 'fd (Hz)', 0.8);
-                app.MIMO_PIDFd{i}.ValueChangedFcn = @(~,~) app.updateMIMO();
-                app.MIMO_PIDTf{i} = app.addNumField(pg, r+4, 'Tf (s)', 0.01);
-                app.MIMO_PIDTf{i}.ValueChangedFcn = @(~,~) app.updateMIMO();
-            end
-            app.MIMO_NDoF_current = nDoF;
         end
 
         %% ===================== DATA READERS =====================
@@ -1339,70 +901,6 @@ classdef ControlTunerApp < handle
             else
                 label = 'Open Loop';
             end
-        end
-
-        function ss_data = readMIMOSS(app)
-            n = str2double(app.MIMO_N.Value);
-            m = str2double(app.MIMO_M_dim.Value);
-            p = str2double(app.MIMO_P.Value);
-            A = app.MIMO_TableA.Data;
-            B = app.MIMO_TableB.Data;
-            C = app.MIMO_TableC.Data;
-            D = app.MIMO_TableD.Data;
-            if isempty(A) || isempty(B) || isempty(C) || isempty(D)
-                ss_data = []; return;
-            end
-            if any(~isfinite(A(:))) || any(~isfinite(B(:))) || ...
-               any(~isfinite(C(:))) || any(~isfinite(D(:)))
-                ss_data = []; return;
-            end
-            nDoF = min(m, p);
-            ss_data = struct('A',A,'B',B,'C',C,'D',D,...
-                'nSt',n,'nIn',m,'nOut',p,'nDoF',nDoF);
-        end
-
-        function pids = readMIMOPIDs(app, nDoF)
-            pids = cell(1, nDoF);
-            for i = 1:nDoF
-                if i <= length(app.MIMO_PIDOn) && ~isempty(app.MIMO_PIDOn{i}) ...
-                        && app.MIMO_PIDOn{i}.Value
-                    Kp = app.MIMO_PIDKp{i}.Value;
-                    fi = app.MIMO_PIDFi{i}.Value;
-                    fd = app.MIMO_PIDFd{i}.Value;
-                    Tf = max(app.MIMO_PIDTf{i}.Value, 1e-6);
-                    Ki = Kp * 2*pi*fi;
-                    Kd = 0; if 2*pi*fd > 1e-15, Kd = Kp/(2*pi*fd); end
-                    pids{i} = struct('Kp',Kp,'Ki',Ki,'Kd',Kd,'Tf',Tf);
-                else
-                    pids{i} = struct('Kp',1,'Ki',0,'Kd',0,'Tf',0.01);
-                end
-            end
-        end
-
-        function uFn = buildMIMOInputFn(app)
-            sig = app.MIMO_SigType.Value;
-            amp = app.MIMO_SigAmp.Value;
-            off = app.MIMO_SigOff.Value;
-            freq = max(app.MIMO_SigFreq.Value, 1e-6);
-            td = app.MIMO_SigDelay.Value;
-            duty = app.MIMO_SigDuty.Value / 100;
-            switch sig
-                case 'Step',     uFn = @(t) off + amp*(t>=td);
-                case 'Ramp',     uFn = @(t) off + amp*max(t-td,0);
-                case 'Sine',     uFn = @(t) off + amp*sin(2*pi*freq*t);
-                case 'Square',   uFn = @(t) off + amp*(2*(mod(freq*t,1)<duty)-1);
-                case 'Sawtooth', uFn = @(t) off + amp*(2*mod(freq*t,1)-1);
-                otherwise,       uFn = @(t) off;
-            end
-        end
-
-        function x0 = parseMIMOx0(app)
-            s = strtrim(app.MIMO_X0.Value);
-            if isempty(s) || strcmp(s,'0')
-                x0 = []; return;
-            end
-            vals = str2double(strsplit(s,','));
-            x0 = vals(isfinite(vals));
         end
 
         %% ===================== UI HELPERS =====================
@@ -1640,169 +1138,6 @@ classdef ControlTunerApp < handle
             end
         end
 
-        % MIMO frequency response (per-channel open-loop)
-        function result = mimoFreqResp_calc(ss_data, pids, freqs)
-            A = ss_data.A; B = ss_data.B; C = ss_data.C; D = ss_data.D;
-            nSt = ss_data.nSt; nDoF = ss_data.nDoF;
-            result = cell(nDoF, 1);
-            for ch = 1:nDoF
-                mags = zeros(1, length(freqs));
-                phases = zeros(1, length(freqs));
-                for fi = 1:length(freqs)
-                    w = freqs(fi); jw = complex(0, w);
-                    if nSt > 0
-                        M = jw*eye(nSt) - A;
-                        bVec = B(:, ch);
-                        x = M \ bVec;
-                        Gii = complex(D(ch,ch), 0);
-                        for k = 1:nSt
-                            Gii = Gii + C(ch,k)*x(k);
-                        end
-                    else
-                        Gii = complex(D(ch,ch), 0);
-                    end
-                    % PID
-                    pid = pids{ch};
-                    Cpid = complex(pid.Kp, 0);
-                    if abs(pid.Ki) > 1e-15
-                        Cpid = Cpid + pid.Ki/jw;
-                    end
-                    if abs(pid.Kd) > 1e-15
-                        Cpid = Cpid + pid.Kd*jw/(1+pid.Tf*jw);
-                    end
-                    Li = Cpid * Gii;
-                    mags(fi) = 20*log10(max(abs(Li), 1e-30));
-                    phases(fi) = angle(Li)*180/pi;
-                end
-                for i = 2:length(phases)
-                    while phases(i)-phases(i-1)>180, phases(i)=phases(i)-360; end
-                    while phases(i)-phases(i-1)<-180, phases(i)=phases(i)+360; end
-                end
-                result{ch} = struct('m',mags,'ph',phases);
-            end
-        end
-
-        % MIMO time-domain simulation with per-DoF PID (RK4)
-        function data = mimoTimeSim_calc(ss_data, pids, tEnd, nPts, refFn, x0)
-            A = ss_data.A; B = ss_data.B; C = ss_data.C; D = ss_data.D;
-            nSt = ss_data.nSt; nDoF = ss_data.nDoF;
-            nPid = nDoF * 2;
-            N = nSt + nPid;
-            dt = tEnd / (nPts - 1);
-
-            hasAlgLoop = false(1, nDoF);
-            for i = 1:nDoF
-                hasAlgLoop(i) = abs(D(i,i)) > 1e-15;
-            end
-
-            state = zeros(N, 1);
-            if ~isempty(x0)
-                for i = 1:min(length(x0), nSt), state(i) = x0(i); end
-            end
-            ts = zeros(1, nPts);
-            ys = zeros(nDoF, nPts);
-            rs = zeros(nDoF, nPts);
-            unstable = false;
-
-            for kk = 1:nPts
-                tc = (kk-1)*dt;
-                ts(kk) = tc;
-                for ch = 1:nDoF, rs(ch,kk) = refFn(ch, tc); end
-
-                % Compute u, y
-                xp = state(1:nSt);
-                u = zeros(nDoF, 1);
-                e = zeros(nDoF, 1);
-                for i = 1:nDoF
-                    pid = pids{i};
-                    integ = state(nSt+(i-1)*2+1);
-                    zf = state(nSt+(i-1)*2+2);
-                    Ke = pid.Kp + pid.Kd/pid.Tf;
-                    uf = pid.Ki*integ - pid.Kd*zf/pid.Tf;
-                    ri = refFn(i, tc);
-                    if hasAlgLoop(i)
-                        cy = C(i,:)*xp;
-                        u(i) = (Ke*(ri-cy)+uf)/(1+Ke*D(i,i));
-                        e(i) = ri - cy - D(i,i)*u(i);
-                    else
-                        yi = C(i,:)*xp;
-                        e(i) = ri - yi;
-                        u(i) = pid.Kp*e(i) + pid.Ki*integ + pid.Kd*(e(i)-zf)/pid.Tf;
-                    end
-                end
-                y = C*xp + D*u;
-                for ch = 1:nDoF, ys(ch,kk) = y(ch); end
-
-                if any(abs(y) > 1e8)
-                    unstable = true;
-                    for j = kk+1:nPts
-                        ts(j) = (j-1)*dt;
-                        for ch = 1:nDoF
-                            rs(ch,j) = refFn(ch, (j-1)*dt);
-                        end
-                        ys(:,j) = NaN;
-                    end
-                    break;
-                end
-
-                % RK4 derivative
-                ds = zeros(N, 1);
-                ds(1:nSt) = A*xp + B*u;
-                for i = 1:nDoF
-                    ds(nSt+(i-1)*2+1) = e(i);
-                    ds(nSt+(i-1)*2+2) = (e(i)-state(nSt+(i-1)*2+2))/pids{i}.Tf;
-                end
-
-                % k1
-                k1 = ds;
-                % k2
-                s2 = state + dt/2*k1;
-                tc2 = tc + dt/2;
-                xp2 = s2(1:nSt); u2 = zeros(nDoF,1); e2 = zeros(nDoF,1);
-                for i = 1:nDoF
-                    pid=pids{i}; integ2=s2(nSt+(i-1)*2+1); zf2=s2(nSt+(i-1)*2+2);
-                    Ke=pid.Kp+pid.Kd/pid.Tf; uf2=pid.Ki*integ2-pid.Kd*zf2/pid.Tf;
-                    ri2=refFn(i,tc2);
-                    if hasAlgLoop(i), cy2=C(i,:)*xp2; u2(i)=(Ke*(ri2-cy2)+uf2)/(1+Ke*D(i,i)); e2(i)=ri2-cy2-D(i,i)*u2(i);
-                    else, yi2=C(i,:)*xp2; e2(i)=ri2-yi2; u2(i)=pid.Kp*e2(i)+pid.Ki*integ2+pid.Kd*(e2(i)-zf2)/pid.Tf; end
-                end
-                ds2 = zeros(N,1); ds2(1:nSt)=A*xp2+B*u2;
-                for i=1:nDoF, ds2(nSt+(i-1)*2+1)=e2(i); ds2(nSt+(i-1)*2+2)=(e2(i)-s2(nSt+(i-1)*2+2))/pids{i}.Tf; end
-                k2 = ds2;
-
-                % k3
-                s3 = state + dt/2*k2;
-                xp3 = s3(1:nSt); u3 = zeros(nDoF,1); e3 = zeros(nDoF,1);
-                for i = 1:nDoF
-                    pid=pids{i}; integ3=s3(nSt+(i-1)*2+1); zf3=s3(nSt+(i-1)*2+2);
-                    Ke=pid.Kp+pid.Kd/pid.Tf; uf3=pid.Ki*integ3-pid.Kd*zf3/pid.Tf;
-                    ri3=refFn(i,tc2);
-                    if hasAlgLoop(i), cy3=C(i,:)*xp3; u3(i)=(Ke*(ri3-cy3)+uf3)/(1+Ke*D(i,i)); e3(i)=ri3-cy3-D(i,i)*u3(i);
-                    else, yi3=C(i,:)*xp3; e3(i)=ri3-yi3; u3(i)=pid.Kp*e3(i)+pid.Ki*integ3+pid.Kd*(e3(i)-zf3)/pid.Tf; end
-                end
-                ds3 = zeros(N,1); ds3(1:nSt)=A*xp3+B*u3;
-                for i=1:nDoF, ds3(nSt+(i-1)*2+1)=e3(i); ds3(nSt+(i-1)*2+2)=(e3(i)-s3(nSt+(i-1)*2+2))/pids{i}.Tf; end
-                k3 = ds3;
-
-                % k4
-                s4 = state + dt*k3;
-                tc4 = tc + dt;
-                xp4 = s4(1:nSt); u4 = zeros(nDoF,1); e4 = zeros(nDoF,1);
-                for i = 1:nDoF
-                    pid=pids{i}; integ4=s4(nSt+(i-1)*2+1); zf4=s4(nSt+(i-1)*2+2);
-                    Ke=pid.Kp+pid.Kd/pid.Tf; uf4=pid.Ki*integ4-pid.Kd*zf4/pid.Tf;
-                    ri4=refFn(i,tc4);
-                    if hasAlgLoop(i), cy4=C(i,:)*xp4; u4(i)=(Ke*(ri4-cy4)+uf4)/(1+Ke*D(i,i)); e4(i)=ri4-cy4-D(i,i)*u4(i);
-                    else, yi4=C(i,:)*xp4; e4(i)=ri4-yi4; u4(i)=pid.Kp*e4(i)+pid.Ki*integ4+pid.Kd*(e4(i)-zf4)/pid.Tf; end
-                end
-                ds4 = zeros(N,1); ds4(1:nSt)=A*xp4+B*u4;
-                for i=1:nDoF, ds4(nSt+(i-1)*2+1)=e4(i); ds4(nSt+(i-1)*2+2)=(e4(i)-s4(nSt+(i-1)*2+2))/pids{i}.Tf; end
-                k4 = ds4;
-
-                state = state + dt/6*(k1 + 2*k2 + 2*k3 + k4);
-            end
-            data = struct('t',ts,'ys',ys,'rs',rs,'unstable',unstable);
-        end
     end
 end
 
