@@ -70,6 +70,9 @@ classdef ControlTunerApp < handle
         DOF_Colors
         CLR_Amber; CLR_Blue; CLR_Green; CLR_Red; CLR_Gray
         CLR_BG0; CLR_BG1; CLR_BG2; CLR_Grid
+        % Theme
+        DarkMode
+        ThemeSwitch
     end
 
     properties (Constant)
@@ -84,15 +87,8 @@ classdef ControlTunerApp < handle
     methods (Access = public)
         function app = ControlTunerApp()
             % Colors
-            app.CLR_Amber = [0.961 0.620 0.043];
-            app.CLR_Blue  = [0.231 0.510 0.965];
-            app.CLR_Green = [0.133 0.773 0.369];
-            app.CLR_Red   = [0.937 0.267 0.267];
-            app.CLR_Gray  = [0.631 0.631 0.667];
-            app.CLR_BG0   = [0.055 0.055 0.065];
-            app.CLR_BG1   = [0.094 0.094 0.106];
-            app.CLR_BG2   = [0.153 0.153 0.165];
-            app.CLR_Grid  = [0.20  0.20  0.22 ];
+            app.DarkMode = true;
+            app.setThemeColors();
             app.DOF_Colors = {[0.961 0.620 0.043],[0.231 0.510 0.965],...
                 [0.133 0.773 0.369],[0.937 0.267 0.267],...
                 [0.659 0.333 0.953],[0.925 0.282 0.600],...
@@ -125,6 +121,143 @@ classdef ControlTunerApp < handle
         end
     end
 
+    %% ===================== THEME =====================
+    methods (Access = private)
+        function setThemeColors(app)
+            app.CLR_Amber = [0.961 0.620 0.043];
+            app.CLR_Blue  = [0.231 0.510 0.965];
+            app.CLR_Green = [0.133 0.773 0.369];
+            app.CLR_Red   = [0.937 0.267 0.267];
+            if app.DarkMode
+                app.CLR_Gray = [0.631 0.631 0.667];
+                app.CLR_BG0  = [0.055 0.055 0.065];
+                app.CLR_BG1  = [0.094 0.094 0.106];
+                app.CLR_BG2  = [0.153 0.153 0.165];
+                app.CLR_Grid = [0.20  0.20  0.22 ];
+            else
+                app.CLR_Gray = [0.30 0.30 0.35];
+                app.CLR_BG0  = [0.94 0.94 0.95];
+                app.CLR_BG1  = [1.00 1.00 1.00];
+                app.CLR_BG2  = [0.88 0.88 0.90];
+                app.CLR_Grid = [0.78 0.78 0.80];
+            end
+        end
+
+        function onThemeToggled(app)
+            % Save old BG values before switching
+            oldBG0 = app.CLR_BG0; oldBG1 = app.CLR_BG1; oldBG2 = app.CLR_BG2;
+            oldGray = app.CLR_Gray;
+            app.DarkMode = ~app.DarkMode;
+            if app.DarkMode
+                app.ThemeSwitch.Text = 'L';
+            else
+                app.ThemeSwitch.Text = 'D';
+            end
+            app.setThemeColors();
+            app.applyTheme(oldBG0, oldBG1, oldBG2, oldGray);
+            % Re-plot to pick up new colors
+            if app.ModeTabGroup.SelectedTab == app.MIMO_Tab
+                app.updateMIMO();
+            else
+                app.updateSISO();
+            end
+        end
+
+        function applyTheme(app, oldBG0, oldBG1, oldBG2, oldGray)
+            % Figure
+            app.Fig.Color = app.CLR_BG0;
+
+            % Tab backgrounds
+            app.SISO_Tab.BackgroundColor = app.CLR_BG0;
+            app.MIMO_Tab.BackgroundColor = app.CLR_BG0;
+
+            % Re-style all axes
+            allAxes = {app.SISO_MagAx, app.SISO_PhaseAx, app.SISO_TimePlotAx, ...
+                       app.MIMO_StepAx, app.MIMO_ImpulseAx, app.MIMO_MagAx, ...
+                       app.MIMO_PhaseAx, app.MIMO_SimAx};
+            axColor = iif(app.DarkMode, [0.4 0.4 0.42], [0.45 0.45 0.50]);
+            for i = 1:length(allAxes)
+                ax = allAxes{i};
+                if ~isempty(ax) && isvalid(ax)
+                    ax.Color = app.CLR_BG1;
+                    ax.XColor = axColor;
+                    ax.YColor = axColor;
+                    ax.GridColor = app.CLR_Grid;
+                    ax.XLabel.Color = app.CLR_Gray;
+                    ax.YLabel.Color = app.CLR_Gray;
+                    if ~isempty(ax.Title)
+                        ax.Title.Color = app.CLR_Gray;
+                    end
+                end
+            end
+            % MSD axes
+            if ~isempty(app.SISO_MSD_Ax) && isvalid(app.SISO_MSD_Ax)
+                app.SISO_MSD_Ax.Color = app.CLR_BG1;
+            end
+
+            % Recursively update panels, labels, tabs, etc.
+            colorMap = struct('oldBG0',oldBG0,'oldBG1',oldBG1,'oldBG2',oldBG2,'oldGray',oldGray);
+            app.applyThemeToChildren(app.Fig, colorMap);
+        end
+
+        function applyThemeToChildren(app, parent, cm)
+            children = parent.Children;
+            tol = 0.03;
+            matchC = @(a, b) max(abs(a - b)) < tol;
+            % Section labels: dark=[0.5 0.5 0.55], light=[0.45 0.45 0.50]
+            % secOld = what they had before, secNew = what they should be now
+            secOld = iif(app.DarkMode, [0.45 0.45 0.50], [0.5 0.5 0.55]);
+            secNew = iif(app.DarkMode, [0.5 0.5 0.55], [0.45 0.45 0.50]);
+            for i = 1:length(children)
+                c = children(i);
+                type = class(c);
+                switch type
+                    case 'matlab.ui.container.Panel'
+                        bg = c.BackgroundColor;
+                        if matchC(bg, cm.oldBG0)
+                            c.BackgroundColor = app.CLR_BG0;
+                        elseif matchC(bg, cm.oldBG1)
+                            c.BackgroundColor = app.CLR_BG1;
+                        elseif matchC(bg, cm.oldBG2)
+                            c.BackgroundColor = app.CLR_BG2;
+                        end
+                        if isprop(c, 'ForegroundColor')
+                            c.ForegroundColor = app.CLR_Gray;
+                        end
+                        app.applyThemeToChildren(c, cm);
+
+                    case 'matlab.ui.container.Tab'
+                        bg = c.BackgroundColor;
+                        if matchC(bg, cm.oldBG0)
+                            c.BackgroundColor = app.CLR_BG0;
+                        elseif matchC(bg, cm.oldBG1)
+                            c.BackgroundColor = app.CLR_BG1;
+                        end
+                        app.applyThemeToChildren(c, cm);
+
+                    case 'matlab.ui.container.TabGroup'
+                        app.applyThemeToChildren(c, cm);
+
+                    case 'matlab.ui.container.GridLayout'
+                        app.applyThemeToChildren(c, cm);
+
+                    case 'matlab.ui.control.Label'
+                        fc = c.FontColor;
+                        if matchC(fc, cm.oldGray)
+                            c.FontColor = app.CLR_Gray;
+                        elseif matchC(fc, secOld)
+                            c.FontColor = secNew;
+                        end
+
+                    case 'matlab.ui.control.CheckBox'
+                        if matchC(c.FontColor, cm.oldGray)
+                            c.FontColor = app.CLR_Gray;
+                        end
+                end
+            end
+        end
+    end
+
     %% ===================== UI CREATION =====================
     methods (Access = private)
         function createUI(app)
@@ -132,8 +265,22 @@ classdef ControlTunerApp < handle
                 'Position',[60 60 1340 780],'Color',app.CLR_BG0,...
                 'CloseRequestFcn',@(~,~) delete(app));
 
-            gl = uigridlayout(app.Fig,[1 1],'Padding',0,'RowSpacing',0);
+            gl = uigridlayout(app.Fig,[2 1],'RowHeight',{24,'1x'},...
+                'Padding',0,'RowSpacing',0);
+
+            % Top bar with theme toggle
+            topBar = uigridlayout(gl,[1 3],'ColumnWidth',{'1x',50,24},...
+                'Padding',[6 2 6 2],'ColumnSpacing',4);
+            topBar.Layout.Row = 1;
+            uilabel(topBar); % spacer
+            lbl = uilabel(topBar,'Text','Theme','FontColor',app.CLR_Gray,...
+                'FontSize',10,'HorizontalAlignment','right');
+            app.ThemeSwitch = uibutton(topBar,'Text','L',...
+                'FontSize',11,'FontWeight','bold',...
+                'ButtonPushedFcn',@(~,~) app.onThemeToggled());
+
             app.ModeTabGroup = uitabgroup(gl);
+            app.ModeTabGroup.Layout.Row = 2;
             app.ModeTabGroup.SelectionChangedFcn = @(~,~) app.onModeTabChanged();
 
             app.SISO_Tab = uitab(app.ModeTabGroup,'Title','SISO',...
@@ -492,8 +639,9 @@ classdef ControlTunerApp < handle
             ax1 = app.SISO_MagAx; ax2 = app.SISO_PhaseAx;
             fHz = freqs / (2*pi);
 
+            refClr = app.CLR_Grid;
             cla(ax1); hold(ax1,'on');
-            plot(ax1, [fMin fMax], [0 0], '--', 'Color', [0.3 0.3 0.3], 'LineWidth', 0.5);
+            plot(ax1, [fMin fMax], [0 0], '--', 'Color', refClr, 'LineWidth', 0.5);
             plot(ax1, fHz, mag, '-', 'Color', app.CLR_Amber, 'LineWidth', 2);
             if ~isnan(bm.gcf)
                 plot(ax1, bm.gcf/(2*pi), 0, 'o', 'Color', app.CLR_Blue, 'MarkerSize', 8, ...
@@ -504,8 +652,8 @@ classdef ControlTunerApp < handle
             title(ax1, '|L(j\omega)| (dB)', 'Color', app.CLR_Gray);
 
             cla(ax2); hold(ax2,'on');
-            plot(ax2, [fMin fMax], [-180 -180], '--', 'Color', [0.3 0.3 0.3], 'LineWidth', 0.5);
-            plot(ax2, fHz, phase, '-', 'Color', [0.976 0.451 0.086], 'LineWidth', 2);
+            plot(ax2, [fMin fMax], [-180 -180], '--', 'Color', refClr, 'LineWidth', 0.5);
+            plot(ax2, fHz, phase, '-', 'Color', app.CLR_Amber, 'LineWidth', 2);
             if ~isnan(bm.gcf) && ~isnan(bm.pm)
                 plot(ax2, bm.gcf/(2*pi), bm.pm-180, 'o', 'Color', app.CLR_Blue, ...
                     'MarkerSize', 8, 'MarkerFaceColor', app.CLR_Blue);
@@ -572,12 +720,14 @@ classdef ControlTunerApp < handle
             springY = 0.6; dampY = -0.3;
 
             % Wall
+            wallClr = iif(app.DarkMode, [0.32 0.32 0.35], [0.70 0.70 0.73]);
+            hatchClr = iif(app.DarkMode, [0.44 0.44 0.48], [0.55 0.55 0.58]);
             fill(ax, wallX+[-0.3 0 0 -0.3], [-0.8 -0.8 1.4 1.4], ...
-                [0.32 0.32 0.35], 'EdgeColor', 'none');
+                wallClr, 'EdgeColor', 'none');
             % Hatching
             for i = 0:5
                 yy = -0.6 + i*0.4;
-                plot(ax, [wallX-0.3 wallX], [yy yy+0.25], '-', 'Color', [0.44 0.44 0.48]);
+                plot(ax, [wallX-0.3 wallX], [yy yy+0.25], '-', 'Color', hatchClr);
             end
 
             % Spring (zigzag)
@@ -595,8 +745,9 @@ classdef ControlTunerApp < handle
             app.MSD_DampHouseObj = fill(ax, cx+[0 dW dW 0], cy+[-dH/2 -dH/2 dH/2 dH/2], ...
                 app.CLR_Blue, 'FaceAlpha', 0.4, 'EdgeColor', app.CLR_Blue);
             % Damper rod
+            rodClr = iif(app.DarkMode, [0.63 0.63 0.67], [0.45 0.45 0.50]);
             app.MSD_DampRodObj = plot(ax, [cx+dW eqX-massW/2], [dampY dampY], '-', ...
-                'Color', [0.63 0.63 0.67], 'LineWidth', 3);
+                'Color', rodClr, 'LineWidth', 3);
 
             % Mass block
             app.MSD_MassObj = fill(ax, eqX+[-massW/2 massW/2 massW/2 -massW/2], ...
@@ -610,7 +761,8 @@ classdef ControlTunerApp < handle
                 'Color', app.CLR_Red, 'LineWidth', 2.5, 'MarkerSize', 8);
 
             % Ground
-            plot(ax, [-5 4], [-0.8 -0.8], '-', 'Color', [0.25 0.25 0.27], 'LineWidth', 1);
+            gndClr = iif(app.DarkMode, [0.25 0.25 0.27], [0.65 0.65 0.68]);
+            plot(ax, [-5 4], [-0.8 -0.8], '-', 'Color', gndClr, 'LineWidth', 1);
 
             hold(ax,'off');
             xlim(ax, [-5 4]); ylim(ax, [-1.2 1.8]);
@@ -753,7 +905,7 @@ classdef ControlTunerApp < handle
                 if strcmp(tab.Title, 'Step')
                     ax = app.MIMO_StepAx; cla(ax); hold(ax,'on');
                     plot(ax, stepData.t, ones(size(stepData.t))*excAmp, '--', ...
-                        'Color', [0.3 0.3 0.3 0.5], 'LineWidth', 1);
+                        'Color', [app.CLR_Grid 0.5], 'LineWidth', 1);
                     legs = {'Reference'};
                     for ch = 1:ss_data.nDoF
                         plot(ax, stepData.t, stepData.ys(ch,:), '-', ...
@@ -769,7 +921,7 @@ classdef ControlTunerApp < handle
                 % Impulse plot
                 if strcmp(tab.Title, 'Impulse')
                     ax = app.MIMO_ImpulseAx; cla(ax); hold(ax,'on');
-                    plot(ax, [0 tEnd], [0 0], '--', 'Color', [0.3 0.3 0.3 0.5], 'LineWidth', 1);
+                    plot(ax, [0 tEnd], [0 0], '--', 'Color', [app.CLR_Grid 0.5], 'LineWidth', 1);
                     legs = {'Zero'};
                     for ch = 1:ss_data.nDoF
                         plot(ax, impData.t, impData.ys(ch,:), '-', ...
@@ -786,7 +938,7 @@ classdef ControlTunerApp < handle
                 if strcmp(tab.Title, 'Bode')
                     ax1 = app.MIMO_MagAx; ax2 = app.MIMO_PhaseAx;
                     cla(ax1); hold(ax1,'on');
-                    plot(ax1, [fMin fMax], [0 0], '--', 'Color', [0.3 0.3 0.3], 'LineWidth', 0.5);
+                    plot(ax1, [fMin fMax], [0 0], '--', 'Color', app.CLR_Grid, 'LineWidth', 0.5);
                     legs = {};
                     for ch = 1:ss_data.nDoF
                         plot(ax1, fHz, frAll{ch}.m, '-', 'Color', cols{mod(ch-1,8)+1}, 'LineWidth', 2);
@@ -799,7 +951,7 @@ classdef ControlTunerApp < handle
                     title(ax1, 'Magnitude (dB)', 'Color', app.CLR_Gray);
 
                     cla(ax2); hold(ax2,'on');
-                    plot(ax2, [fMin fMax], [-180 -180], '--', 'Color', [0.3 0.3 0.3], 'LineWidth', 0.5);
+                    plot(ax2, [fMin fMax], [-180 -180], '--', 'Color', app.CLR_Grid, 'LineWidth', 0.5);
                     for ch = 1:ss_data.nDoF
                         plot(ax2, fHz, frAll{ch}.ph, '-', 'Color', cols{mod(ch-1,8)+1}, 'LineWidth', 2);
                     end
