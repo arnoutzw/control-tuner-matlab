@@ -71,6 +71,7 @@ classdef ControlTunerApp < handle
         MIMO_AnimData
         % Animation controls
         MIMO_PlayBtn; MIMO_SpeedDrop; MIMO_TimeLabel
+        MIMO_MagnificationField  % Magnification factor for visualization
         % Reference tracking
         MIMO_PathType; MIMO_PathAngle; MIMO_PathFreq; MIMO_PathDuration
         MIMO_ExecutePathBtn; MIMO_PathDesc; MIMO_RefTrackAx
@@ -665,6 +666,12 @@ classdef ControlTunerApp < handle
             app.MIMO_TimeLabel = matlab.ui.control.Label('Parent', ctrlG, 'Text', '0.00s', ...
                 'FontColor', app.CLR_Gray, 'FontSize', 11, 'FontName', 'Courier New');
 
+            % Magnification control
+            magLabel = matlab.ui.control.Label('Parent', ctrlG, 'Text', 'Mag:', ...
+                'FontColor', app.CLR_Gray, 'FontSize', 11, 'HorizontalAlignment', 'right');
+            app.MIMO_MagnificationField = uieditfield(ctrlG, 'numeric', 'Value', 1.0, ...
+                'FontSize', 11, 'Limits', [0.1 100], 'ValueDisplayFormat', '%.1f×');
+
             app.MIMO_PlotTabs = uitabgroup(ppGL);
             app.MIMO_PlotTabs.Layout.Row = 3;
             app.MIMO_PlotTabs.SelectionChangedFcn = @(~,~) app.updateMIMO();
@@ -1164,6 +1171,14 @@ classdef ControlTunerApp < handle
             if ~isfinite(rx), rx = 0; end
             if ~isfinite(ry), ry = 0; end
 
+            % Apply magnification factor to tilt angles
+            mag = 1.0;
+            if ~isempty(app.MIMO_MagnificationField) && isvalid(app.MIMO_MagnificationField)
+                mag = app.MIMO_MagnificationField.Value;
+            end
+            rx = rx * mag;
+            ry = ry * mag;
+
             % Update 3D disc position
             app.updateMIMODisc3DPosition(z, rx, ry);
 
@@ -1337,14 +1352,36 @@ classdef ControlTunerApp < handle
             app.MIMO_BaseObj = surf(ax, Xbase, Ybase, Zbase, ...
                 'FaceColor', [0.7 0.7 0.7], 'EdgeColor','none','FaceAlpha',0.3);
 
-            % Disc (cylinder) - opaque with shiny top surface
+            % Disc (closed cylinder) - opaque with shiny top surface
             [X, Y, Z] = cylinder(0.5, 32);
             Z = Z * 0.1 - 0.05;  % Thickness 0.1m centered
-            app.MIMO_DiscObj = surf(ax, X, Y, Z, ...
+
+            % Create disc as 3 surfaces: side, bottom cap, top cap
+            app.MIMO_DiscObj = cell(1,3);
+
+            % Side surface
+            app.MIMO_DiscObj{1} = surf(ax, X, Y, Z, ...
                 'FaceColor', app.CLR_Amber, 'EdgeColor', 'none', ...
-                'FaceAlpha', 1.0, 'LineWidth', 0.5, ...
-                'SpecularStrength', 0.9, 'SpecularExponent', 25, ...
-                'AmbientStrength', 0.3, 'DiffuseStrength', 0.6);
+                'FaceAlpha', 1.0, ...
+                'SpecularStrength', 0.6, 'SpecularExponent', 15, ...
+                'AmbientStrength', 0.4, 'DiffuseStrength', 0.6);
+
+            % Bottom cap (darker, less shiny)
+            theta = linspace(0, 2*pi, 33);
+            xCap = [0, 0.5*cos(theta)];
+            yCap = [0, 0.5*sin(theta)];
+            zCap = ones(size(xCap)) * (-0.05);
+            app.MIMO_DiscObj{2} = fill3(ax, xCap, yCap, zCap, app.CLR_Amber, ...
+                'EdgeColor', 'none', 'FaceAlpha', 1.0, ...
+                'SpecularStrength', 0.3, 'SpecularExponent', 10, ...
+                'AmbientStrength', 0.3, 'DiffuseStrength', 0.7);
+
+            % Top cap (shiny!)
+            zCap = ones(size(xCap)) * 0.05;
+            app.MIMO_DiscObj{3} = fill3(ax, xCap, yCap, zCap, app.CLR_Amber, ...
+                'EdgeColor', 'none', 'FaceAlpha', 1.0, ...
+                'SpecularStrength', 0.95, 'SpecularExponent', 30, ...
+                'AmbientStrength', 0.3, 'DiffuseStrength', 0.5);
 
             % 4 Springs at corners
             springPos = [0.35 0.35; -0.35 0.35; -0.35 -0.35; 0.35 -0.35];
@@ -1388,7 +1425,7 @@ classdef ControlTunerApp < handle
             % z: vertical position (m)
             % rx, ry: rotations (radians)
 
-            if isempty(app.MIMO_DiscObj) || ~isvalid(app.MIMO_DiscObj)
+            if isempty(app.MIMO_DiscObj)
                 return;
             end
 
@@ -1397,20 +1434,48 @@ classdef ControlTunerApp < handle
             Ry = [cos(ry) 0 sin(ry); 0 1 0; -sin(ry) 0 cos(ry)];
             R = Ry * Rx;  % Combined rotation
 
-            % Get original disc vertices
+            % Update side surface
             [X, Y, Z] = cylinder(0.5, 32);
             Z = Z * 0.1 - 0.05;
-
-            % Rotate and translate
             for i = 1:numel(X)
                 v = R * [X(i); Y(i); Z(i)];
                 X(i) = v(1);
                 Y(i) = v(2);
                 Z(i) = v(3) + z;
             end
+            if iscell(app.MIMO_DiscObj) && isvalid(app.MIMO_DiscObj{1})
+                set(app.MIMO_DiscObj{1}, 'XData', X, 'YData', Y, 'ZData', Z);
+            end
 
-            % Update disc
-            set(app.MIMO_DiscObj, 'XData', X, 'YData', Y, 'ZData', Z);
+            % Update bottom cap
+            theta = linspace(0, 2*pi, 33);
+            xCap = [0, 0.5*cos(theta)];
+            yCap = [0, 0.5*sin(theta)];
+            zCap = ones(size(xCap)) * (-0.05);
+            for i = 1:numel(xCap)
+                v = R * [xCap(i); yCap(i); zCap(i)] + [0; 0; z];
+                xCap(i) = v(1);
+                yCap(i) = v(2);
+                zCap(i) = v(3);
+            end
+            if iscell(app.MIMO_DiscObj) && length(app.MIMO_DiscObj) >= 2 && isvalid(app.MIMO_DiscObj{2})
+                set(app.MIMO_DiscObj{2}, 'XData', xCap, 'YData', yCap, 'ZData', zCap);
+            end
+
+            % Update top cap
+            theta = linspace(0, 2*pi, 33);
+            xCap = [0, 0.5*cos(theta)];
+            yCap = [0, 0.5*sin(theta)];
+            zCap = ones(size(xCap)) * 0.05;
+            for i = 1:numel(xCap)
+                v = R * [xCap(i); yCap(i); zCap(i)] + [0; 0; z];
+                xCap(i) = v(1);
+                yCap(i) = v(2);
+                zCap(i) = v(3);
+            end
+            if iscell(app.MIMO_DiscObj) && length(app.MIMO_DiscObj) >= 3 && isvalid(app.MIMO_DiscObj{3})
+                set(app.MIMO_DiscObj{3}, 'XData', xCap, 'YData', yCap, 'ZData', zCap);
+            end
 
             % Update springs
             springPos = [0.35 0.35; -0.35 0.35; -0.35 -0.35; 0.35 -0.35];
@@ -1569,6 +1634,54 @@ classdef ControlTunerApp < handle
 
             catch ex
                 disp(['Execute Path Error: ' ex.message]);
+            end
+        end
+
+        function playbackMIMOTrajectory(app, t, rx, ry, z)
+            % Playback custom time-domain trajectory data
+            % Inputs:
+            %   t  - time vector (seconds)
+            %   rx - tilt around X-axis (degrees)
+            %   ry - tilt around Y-axis (degrees)
+            %   z  - vertical position (meters)
+            %
+            % Example usage:
+            %   t = 0:0.01:10;
+            %   rx = 5*sin(2*pi*0.5*t);
+            %   ry = 5*cos(2*pi*0.5*t);
+            %   z = 0.1*sin(2*pi*0.2*t);
+            %   app.playbackMIMOTrajectory(t, rx, ry, z);
+
+            try
+                % Validate inputs
+                if length(t) ~= length(rx) || length(t) ~= length(ry) || length(t) ~= length(z)
+                    error('All input vectors must have the same length');
+                end
+
+                % Store trajectory data
+                app.MIMO_AnimData = struct('t', t, 'rx', rx, 'ry', ry, 'z', z);
+
+                % Switch to 3D View tab
+                if ~isempty(app.MIMO_PlotTabs) && isvalid(app.MIMO_PlotTabs)
+                    for i = 1:length(app.MIMO_PlotTabs.Children)
+                        if strcmp(app.MIMO_PlotTabs.Children(i).Title, '3D View')
+                            app.MIMO_PlotTabs.SelectedTab = app.MIMO_PlotTabs.Children(i);
+                            break;
+                        end
+                    end
+                end
+
+                % Redraw 3D scene if needed
+                if isempty(app.MIMO_DiscObj)
+                    app.drawMIMODisc3D();
+                end
+
+                % Start animation
+                app.restartMIMOAnim();
+
+                disp('Custom trajectory playback started.');
+            catch ex
+                disp(['Playback Error: ' ex.message]);
             end
         end
 
