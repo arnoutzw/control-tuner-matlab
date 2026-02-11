@@ -747,13 +747,13 @@ classdef ControlTunerApp < handle
             lbl2 = matlab.ui.control.Label('Parent', refG, 'Text', 'Tilt Angle (°)', ...
                 'FontColor', app.CLR_Gray, 'FontSize', 11);
             lbl2.Layout.Row=3; lbl2.Layout.Column=1;
-            app.MIMO_PathAngle = uieditfield(refG,'numeric','Value',15,'FontSize',11);
+            app.MIMO_PathAngle = uieditfield(refG,'numeric','Value',25,'FontSize',11);
             app.MIMO_PathAngle.Layout.Row=3; app.MIMO_PathAngle.Layout.Column=2;
 
             lbl3 = matlab.ui.control.Label('Parent', refG, 'Text', 'Frequency (Hz)', ...
                 'FontColor', app.CLR_Gray, 'FontSize', 11);
             lbl3.Layout.Row=4; lbl3.Layout.Column=1;
-            app.MIMO_PathFreq = uieditfield(refG,'numeric','Value',0.1,'FontSize',11);
+            app.MIMO_PathFreq = uieditfield(refG,'numeric','Value',0.3,'FontSize',11);
             app.MIMO_PathFreq.Layout.Row=4; app.MIMO_PathFreq.Layout.Column=2;
 
             lbl4 = matlab.ui.control.Label('Parent', refG, 'Text', 'Duration (s)', ...
