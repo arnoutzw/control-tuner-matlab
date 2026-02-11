@@ -55,9 +55,8 @@ classdef ControlTunerApp < handle
         % Simulation
         MIMO_Tend; MIMO_Ts  % Sample time (s)
         % Signals (3 channels: cell arrays)
-        MIMO_SigType; MIMO_SigAmp; MIMO_SigFreq; MIMO_SigDelay
-        MIMO_SigDuty; MIMO_X0
-        MIMO_SigFreqRow; MIMO_SigDelayRow; MIMO_SigDutyRow
+        MIMO_SigType; MIMO_SigAmp; MIMO_SigFreq; MIMO_X0
+        MIMO_SigFreqRow
         % Plant parameters (3 channels: arrays)
         MIMO_Mass; MIMO_Cdamp; MIMO_SpK
         % PID (3 channels: cell arrays)
@@ -127,8 +126,6 @@ classdef ControlTunerApp < handle
             app.MIMO_SigType = cell(1,3);
             app.MIMO_SigAmp = cell(1,3);
             app.MIMO_SigFreq = cell(1,3);
-            app.MIMO_SigDelay = cell(1,3);
-            app.MIMO_SigDuty = cell(1,3);
             % Default plant params: [Z, Rx, Ry]
             app.MIMO_Mass = [1, 0.08, 0.05];      % kg, kg·m², kg·m²
             app.MIMO_Cdamp = [1, 0.2, 0.2];       % Ns/m, N·m·s/rad, N·m·s/rad
@@ -345,12 +342,11 @@ classdef ControlTunerApp < handle
             app.SISO_SigAmpLabel.Layout.Row = 8; app.SISO_SigAmpLabel.Layout.Column = 1;
             app.SISO_SigAmp = app.addNumFieldRaw(sg, 8, 1);
             [app.SISO_SigFreqRow, app.SISO_SigFreq] = app.addToggleRow(sg, 9, 'Freq (Hz)', 1);
-            [app.SISO_SigDelayRow, app.SISO_SigDelay] = app.addToggleRow(sg, 10, 'Delay (s)', 0);
-            [app.SISO_SigDutyRow, app.SISO_SigDuty] = app.addToggleRow(sg, 11, 'Duty (%)', 50);
+            % Delay and Duty removed - hardcoded to 0s and 50%
             lx0 = uilabel(sg,'Text','x_0','FontColor',app.CLR_Gray,'FontSize',11);
-            lx0.Layout.Row=12; lx0.Layout.Column=1;
+            lx0.Layout.Row=10; lx0.Layout.Column=1;
             app.SISO_X0 = uieditfield(sg,'text','Value','0','FontSize',11);
-            app.SISO_X0.Layout.Row=12; app.SISO_X0.Layout.Column=2;
+            app.SISO_X0.Layout.Row=10; app.SISO_X0.Layout.Column=2;
             app.SISO_X0.ValueChangedFcn = @(~,~) app.updateSISO();
 
             % Tab: Plant + PID
@@ -544,14 +540,7 @@ classdef ControlTunerApp < handle
                     {'Step','Ramp','Sine','Square','Sawtooth','Reference'}, 'Step', ch);
                 app.MIMO_SigAmp{ch} = app.addNumFieldMIMO(sg, rowBase+2, 'Amplitude', 1, ch);
                 [app.MIMO_SigFreqRow{ch}, app.MIMO_SigFreq{ch}] = app.addToggleRowMIMO(sg, rowBase+3, 'Freq (Hz)', 1, ch);
-                [app.MIMO_SigDelayRow{ch}, app.MIMO_SigDelay{ch}] = app.addToggleRowMIMO(sg, rowBase+4, 'Delay (s)', 0, ch);
-                [app.MIMO_SigDutyRow{ch}, app.MIMO_SigDuty{ch}] = app.addToggleRowMIMO(sg, rowBase+5, 'Duty (%)', 50, ch);
-
-                % Hide duty row initially (only show for Square wave)
-                app.MIMO_SigDutyRow{ch}.Visible = 'off';
-
-                % Add callback to show/hide duty based on signal type
-                app.MIMO_SigType{ch}.ValueChangedFcn = @(src,~) app.onMIMOSignalTypeChanged(ch, src.Value);
+                % Delay and Duty removed - hardcoded to 0s and 50%
             end
 
             % === Tab: Plant ===
@@ -1185,8 +1174,8 @@ classdef ControlTunerApp < handle
             % Standard signal types
             amp = app.MIMO_SigAmp{ch}.Value;
             freq = max(app.MIMO_SigFreq{ch}.Value, 1e-6);
-            td = app.MIMO_SigDelay{ch}.Value;
-            duty = app.MIMO_SigDuty{ch}.Value / 100;
+            td = 0;      % Delay fixed at 0s
+            duty = 0.5;  % Duty cycle fixed at 50%
 
             switch sig
                 case 'Step',     uFn = @(t) amp*(t>=td);
@@ -2252,10 +2241,6 @@ classdef ControlTunerApp < handle
             hasFreq = ismember(sig, {'Sine','Square','Sawtooth'});
             app.SISO_SigFreqRow.Visible = tf2onoff(hasFreq);
             app.SISO_SigFreq.Visible = tf2onoff(hasFreq);
-            app.SISO_SigDelayRow.Visible = tf2onoff(~hasFreq);
-            app.SISO_SigDelay.Visible = tf2onoff(~hasFreq);
-            app.SISO_SigDutyRow.Visible = tf2onoff(strcmp(sig,'Square'));
-            app.SISO_SigDuty.Visible = tf2onoff(strcmp(sig,'Square'));
 
             isCL = strcmp(app.SISO_LoopMode.Value, 'Closed Loop');
             isMSD = strcmp(app.SISO_PlantModel.Value, 'Mass-Spring-Damper');
@@ -2277,30 +2262,6 @@ classdef ControlTunerApp < handle
             app.updateSISO();
         end
 
-        function onMIMOSignalTypeChanged(app, ch, sigType)
-            % Show/hide duty cycle row based on signal type
-            % Duty is only relevant for Square waves
-
-            % Check if UI components exist
-            if isempty(app.MIMO_SigDutyRow) || length(app.MIMO_SigDutyRow) < ch
-                return;
-            end
-            if isempty(app.MIMO_SigDutyRow{ch}) || ~isvalid(app.MIMO_SigDutyRow{ch})
-                return;
-            end
-
-            % Show duty row only for Square wave
-            isSquare = strcmp(sigType, 'Square');
-            app.MIMO_SigDutyRow{ch}.Visible = tf2onoff(isSquare);
-
-            % Also hide/show the edit field
-            if ~isempty(app.MIMO_SigDuty{ch}) && isvalid(app.MIMO_SigDuty{ch})
-                app.MIMO_SigDuty{ch}.Visible = tf2onoff(isSquare);
-            end
-
-            % Update the simulation
-            app.updateMIMO();
-        end
 
         function onFilterTypeChanged(app, idx)
             typeStr = app.SISO_FiltType{idx}.Value;
@@ -2393,8 +2354,8 @@ classdef ControlTunerApp < handle
             sig = app.SISO_SigType.Value;
             amp = app.SISO_SigAmp.Value;
             freq = max(app.SISO_SigFreq.Value, 1e-6);
-            td = app.SISO_SigDelay.Value;
-            duty = app.SISO_SigDuty.Value / 100;
+            td = 0;      % Delay fixed at 0s
+            duty = 0.5;  % Duty cycle fixed at 50%
             switch sig
                 case 'Step',     uFn = @(t) amp*(t>=td);
                 case 'Ramp',     uFn = @(t) amp*max(t-td,0);
