@@ -14,11 +14,11 @@ classdef ControlTunerApp < handle
         SISO_Tab
         SISO_SidebarTabs
         % Simulation
-        SISO_Tend;  SISO_Fmin;  SISO_Fmax
+        SISO_Tend;  SISO_Ts  % Sample time (s)
         % Time Simulator
         SISO_LoopMode;  SISO_SigType;  SISO_SigAmp
         SISO_SigFreq;   SISO_SigDelay;  SISO_SigDuty
-        SISO_SigOff;    SISO_X0;        SISO_SigAmpLabel
+        SISO_X0;        SISO_SigAmpLabel
         SISO_SigFreqRow; SISO_SigDelayRow; SISO_SigDutyRow
         SISO_LblSigType
         % Plant
@@ -335,26 +335,24 @@ classdef ControlTunerApp < handle
                 'RowHeight',repmat({25},1,20),'Padding',[6 6 6 6],'RowSpacing',3);
             app.addSectionLabel(sg, 1, 'SIMULATION SETTINGS');
             app.SISO_Tend = app.addNumField(sg, 2, 'T_end (s)', 10);
-            app.SISO_Fmin = app.addNumField(sg, 3, 'f_min (Hz)', 0.001);
-            app.SISO_Fmax = app.addNumField(sg, 4, 'f_max (Hz)', 200);
-            app.addSectionLabel(sg, 6, 'TIME SIMULATOR');
+            app.SISO_Ts = app.addNumField(sg, 3, 'Sample Time (s)', 0.01);
+            app.addSectionLabel(sg, 5, 'TIME SIMULATOR');
             app.SISO_LoopMode = app.addDropdown(sg, 7, 'Mode', {'Open Loop','Closed Loop'}, 'Open Loop');
             app.SISO_LblSigType = uilabel(sg,'Text','Force','FontColor',app.CLR_Gray,'FontSize',11);
-            app.SISO_LblSigType.Layout.Row = 8; app.SISO_LblSigType.Layout.Column = 1;
+            app.SISO_LblSigType.Layout.Row = 7; app.SISO_LblSigType.Layout.Column = 1;
             app.SISO_SigType = uidropdown(sg,'Items',{'Step','Ramp','Sine','Square','Sawtooth'},...
                 'Value','Step','FontSize',11,'ValueChangedFcn',@(~,~) app.onSISOSignalChanged());
-            app.SISO_SigType.Layout.Row = 8; app.SISO_SigType.Layout.Column = 2;
+            app.SISO_SigType.Layout.Row = 7; app.SISO_SigType.Layout.Column = 2;
             app.SISO_SigAmpLabel = uilabel(sg,'Text','Amplitude','FontColor',app.CLR_Gray,'FontSize',11);
-            app.SISO_SigAmpLabel.Layout.Row = 9; app.SISO_SigAmpLabel.Layout.Column = 1;
-            app.SISO_SigAmp = app.addNumFieldRaw(sg, 9, 1);
-            [app.SISO_SigFreqRow, app.SISO_SigFreq] = app.addToggleRow(sg, 10, 'Freq (Hz)', 1);
-            [app.SISO_SigDelayRow, app.SISO_SigDelay] = app.addToggleRow(sg, 11, 'Delay (s)', 0);
-            [app.SISO_SigDutyRow, app.SISO_SigDuty] = app.addToggleRow(sg, 12, 'Duty (%)', 50);
-            app.SISO_SigOff = app.addNumField(sg, 13, 'Offset', 0);
+            app.SISO_SigAmpLabel.Layout.Row = 8; app.SISO_SigAmpLabel.Layout.Column = 1;
+            app.SISO_SigAmp = app.addNumFieldRaw(sg, 8, 1);
+            [app.SISO_SigFreqRow, app.SISO_SigFreq] = app.addToggleRow(sg, 9, 'Freq (Hz)', 1);
+            [app.SISO_SigDelayRow, app.SISO_SigDelay] = app.addToggleRow(sg, 10, 'Delay (s)', 0);
+            [app.SISO_SigDutyRow, app.SISO_SigDuty] = app.addToggleRow(sg, 11, 'Duty (%)', 50);
             lx0 = uilabel(sg,'Text','x_0','FontColor',app.CLR_Gray,'FontSize',11);
-            lx0.Layout.Row=14; lx0.Layout.Column=1;
+            lx0.Layout.Row=12; lx0.Layout.Column=1;
             app.SISO_X0 = uieditfield(sg,'text','Value','0','FontSize',11);
-            app.SISO_X0.Layout.Row=14; app.SISO_X0.Layout.Column=2;
+            app.SISO_X0.Layout.Row=12; app.SISO_X0.Layout.Column=2;
             app.SISO_X0.ValueChangedFcn = @(~,~) app.updateSISO();
 
             % Tab: Plant + PID
@@ -879,8 +877,11 @@ classdef ControlTunerApp < handle
 
                 % Simulation params
                 tEnd = max(app.SISO_Tend.Value, 0.1);
-                fMin = max(app.SISO_Fmin.Value, 1e-6);
-                fMax = max(app.SISO_Fmax.Value, fMin*10);
+                Ts = max(app.SISO_Ts.Value, 1e-6);  % Sample time
+
+                % Calculate frequency limits
+                fMin = 0.01;  % Fixed at 0.01 Hz
+                fMax = 1 / (2 * Ts);  % Nyquist frequency
                 nPts = 2000; nFreq = 600;
 
                 % Frequency array (log-spaced)
@@ -2326,17 +2327,16 @@ classdef ControlTunerApp < handle
         function uFn = buildSISOInputFn(app)
             sig = app.SISO_SigType.Value;
             amp = app.SISO_SigAmp.Value;
-            off = app.SISO_SigOff.Value;
             freq = max(app.SISO_SigFreq.Value, 1e-6);
             td = app.SISO_SigDelay.Value;
             duty = app.SISO_SigDuty.Value / 100;
             switch sig
-                case 'Step',     uFn = @(t) off + amp*(t>=td);
-                case 'Ramp',     uFn = @(t) off + amp*max(t-td,0);
-                case 'Sine',     uFn = @(t) off + amp*sin(2*pi*freq*t);
-                case 'Square',   uFn = @(t) off + amp*(2*(mod(freq*t,1)<duty)-1);
-                case 'Sawtooth', uFn = @(t) off + amp*(2*mod(freq*t,1)-1);
-                otherwise,       uFn = @(t) off;
+                case 'Step',     uFn = @(t) amp*(t>=td);
+                case 'Ramp',     uFn = @(t) amp*max(t-td,0);
+                case 'Sine',     uFn = @(t) amp*sin(2*pi*freq*t);
+                case 'Square',   uFn = @(t) amp*(2*(mod(freq*t,1)<duty)-1);
+                case 'Sawtooth', uFn = @(t) amp*(2*mod(freq*t,1)-1);
+                otherwise,       uFn = @(t) 0;
             end
         end
 
