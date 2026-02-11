@@ -132,7 +132,7 @@ classdef ControlTunerApp < handle
             app.MIMO_SigDelay = cell(1,3);
             app.MIMO_SigDuty = cell(1,3);
             % Default plant params: [Z, Rx, Ry]
-            app.MIMO_Mass = [1, 0.05, 0.05];      % kg, kg·m², kg·m²
+            app.MIMO_Mass = [1, 0.08, 0.05];      % kg, kg·m², kg·m²
             app.MIMO_Cdamp = [1, 0.2, 0.2];       % Ns/m, N·m·s/rad, N·m·s/rad
             app.MIMO_SpK = [10, 2, 2];            % N/m, N·m/rad, N·m/rad
 
@@ -645,7 +645,7 @@ classdef ControlTunerApp < handle
                 app.MIMO_PIDOn{ch}.Layout.Row = rowBase+1;
                 app.MIMO_PIDOn{ch}.Layout.Column = 2;
 
-                app.MIMO_Kp{ch} = app.addNumFieldMIMO(pidG, rowBase+2, 'Kp', 1, ch);
+                app.MIMO_Kp{ch} = app.addNumFieldMIMO(pidG, rowBase+2, 'Kp', 10, ch);
                 app.MIMO_fi{ch} = app.addNumFieldMIMO(pidG, rowBase+3, 'fi (Hz)', 0.08, ch);
                 app.MIMO_fd{ch} = app.addNumFieldMIMO(pidG, rowBase+4, 'fd (Hz)', 0.8, ch);
                 app.MIMO_Tf{ch} = app.addNumFieldMIMO(pidG, rowBase+5, 'Tf (s)', 0.01, ch);
