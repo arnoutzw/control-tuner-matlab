@@ -1383,19 +1383,75 @@ classdef ControlTunerApp < handle
                 'SpecularStrength', 0.95, 'SpecularExponent', 30, ...
                 'AmbientStrength', 0.3, 'DiffuseStrength', 0.5);
 
-            % 4 Springs at corners
+            % 4 Springs at corners - realistic tubular metal springs
             springPos = [0.35 0.35; -0.35 0.35; -0.35 -0.35; 0.35 -0.35];
             app.MIMO_SpringObjs = cell(1,4);
+
             for i = 1:4
-                % Create helix from base to disc
-                theta = linspace(0, 4*pi, 50);
-                r = 0.05;
-                xh = springPos(i,1) + r*cos(theta);
-                yh = springPos(i,2) + r*sin(theta);
-                zh = linspace(-0.5, 0, 50);  % From base to disc
+                % Spring parameters
+                nTurns = 8;  % Number of coils
+                nPoints = nTurns * 20;  % Points along helix (20 per turn)
+                springRadius = 0.04;  % Radius of the helix
+                wireRadius = 0.008;   % Thickness of the wire
+                nCircle = 12;         % Points around wire cross-section
+
+                % Helical centerline from base to disc
+                theta = linspace(0, 2*pi*nTurns, nPoints);
+                xCenter = springPos(i,1) + springRadius*cos(theta);
+                yCenter = springPos(i,2) + springRadius*sin(theta);
+                zCenter = linspace(-0.5, 0, nPoints);
+
+                % Create tubular spring using cylindrical coordinates
+                % Angle around wire cross-section
+                phi = linspace(0, 2*pi, nCircle);
+
+                % Initialize surface matrices
+                X = zeros(nPoints, nCircle);
+                Y = zeros(nPoints, nCircle);
+                Z = zeros(nPoints, nCircle);
+
+                % Build tube surface
+                for j = 1:nPoints
+                    % Tangent vector along helix
+                    if j < nPoints
+                        tangent = [xCenter(j+1)-xCenter(j);
+                                   yCenter(j+1)-yCenter(j);
+                                   zCenter(j+1)-zCenter(j)];
+                    else
+                        tangent = [xCenter(j)-xCenter(j-1);
+                                   yCenter(j)-yCenter(j-1);
+                                   zCenter(j)-zCenter(j-1)];
+                    end
+                    tangent = tangent / norm(tangent);
+
+                    % Create perpendicular circle
+                    if abs(tangent(3)) < 0.99
+                        perp1 = cross(tangent, [0;0;1]);
+                    else
+                        perp1 = cross(tangent, [1;0;0]);
+                    end
+                    perp1 = perp1 / norm(perp1);
+                    perp2 = cross(tangent, perp1);
+                    perp2 = perp2 / norm(perp2);
+
+                    % Wire cross-section
+                    for k = 1:nCircle
+                        offset = wireRadius * (cos(phi(k))*perp1 + sin(phi(k))*perp2);
+                        X(j,k) = xCenter(j) + offset(1);
+                        Y(j,k) = yCenter(j) + offset(2);
+                        Z(j,k) = zCenter(j) + offset(3);
+                    end
+                end
+
+                % Create metallic spring surface
                 col = app.DOF_Colors{mod(i-1,3)+1};
-                app.MIMO_SpringObjs{i} = plot3(ax, xh, yh, zh, ...
-                    'Color', col, 'LineWidth', 2);
+                metalColor = col * 0.7 + [0.3 0.3 0.3];  % Metallic tint
+
+                app.MIMO_SpringObjs{i} = surf(ax, X, Y, Z, ...
+                    'FaceColor', metalColor, 'EdgeColor', 'none', ...
+                    'FaceAlpha', 1.0, ...
+                    'SpecularStrength', 0.8, 'SpecularExponent', 20, ...
+                    'AmbientStrength', 0.3, 'DiffuseStrength', 0.6);
             end
 
             % Axis settings
@@ -1477,21 +1533,71 @@ classdef ControlTunerApp < handle
                 set(app.MIMO_DiscObj{3}, 'XData', xCap, 'YData', yCap, 'ZData', zCap);
             end
 
-            % Update springs
+            % Update tubular springs
             springPos = [0.35 0.35; -0.35 0.35; -0.35 -0.35; 0.35 -0.35];
             for i = 1:4
                 % Top attachment point on disc (after rotation and translation)
                 vtop = R * [springPos(i,1); springPos(i,2); 0] + [0; 0; z];
 
-                % Spring helix from base to top
-                theta = linspace(0, 4*pi, 50);
-                r = 0.05;
-                % Interpolate spring path
-                xh = linspace(springPos(i,1), vtop(1), 50) + r*cos(theta).*linspace(1,0.3,50);
-                yh = linspace(springPos(i,2), vtop(2), 50) + r*sin(theta).*linspace(1,0.3,50);
-                zh = linspace(-0.5, vtop(3), 50);
+                % Spring parameters
+                nTurns = 8;
+                springLength = norm([vtop(1)-springPos(i,1); vtop(2)-springPos(i,2); vtop(3)-(-0.5)]);
+                % Adjust turns based on compression/extension (natural length ~0.5m)
+                actualTurns = nTurns * (springLength / 0.5);
+                nPoints = max(80, round(actualTurns * 20));
+                springRadius = 0.04;
+                wireRadius = 0.008;
+                nCircle = 12;
 
-                set(app.MIMO_SpringObjs{i}, 'XData', xh, 'YData', yh, 'ZData', zh);
+                % Helical centerline from base to disc top attachment
+                theta = linspace(0, 2*pi*actualTurns, nPoints);
+                xCenter = springPos(i,1) + (vtop(1)-springPos(i,1))*linspace(0,1,nPoints)' + ...
+                          springRadius*cos(theta)';
+                yCenter = springPos(i,2) + (vtop(2)-springPos(i,2))*linspace(0,1,nPoints)' + ...
+                          springRadius*sin(theta)';
+                zCenter = linspace(-0.5, vtop(3), nPoints)';
+
+                % Build tube surface
+                phi = linspace(0, 2*pi, nCircle);
+                X = zeros(nPoints, nCircle);
+                Y = zeros(nPoints, nCircle);
+                Z = zeros(nPoints, nCircle);
+
+                for j = 1:nPoints
+                    % Tangent vector
+                    if j < nPoints
+                        tangent = [xCenter(j+1)-xCenter(j);
+                                   yCenter(j+1)-yCenter(j);
+                                   zCenter(j+1)-zCenter(j)];
+                    else
+                        tangent = [xCenter(j)-xCenter(j-1);
+                                   yCenter(j)-yCenter(j-1);
+                                   zCenter(j)-zCenter(j-1)];
+                    end
+                    tangent = tangent / norm(tangent);
+
+                    % Perpendicular vectors
+                    if abs(tangent(3)) < 0.99
+                        perp1 = cross(tangent, [0;0;1]);
+                    else
+                        perp1 = cross(tangent, [1;0;0]);
+                    end
+                    perp1 = perp1 / norm(perp1);
+                    perp2 = cross(tangent, perp1);
+
+                    % Wire cross-section
+                    for k = 1:nCircle
+                        offset = wireRadius * (cos(phi(k))*perp1 + sin(phi(k))*perp2);
+                        X(j,k) = xCenter(j) + offset(1);
+                        Y(j,k) = yCenter(j) + offset(2);
+                        Z(j,k) = zCenter(j) + offset(3);
+                    end
+                end
+
+                % Update spring surface
+                if ~isempty(app.MIMO_SpringObjs{i}) && isvalid(app.MIMO_SpringObjs{i})
+                    set(app.MIMO_SpringObjs{i}, 'XData', X, 'YData', Y, 'ZData', Z);
+                end
             end
         end
 
